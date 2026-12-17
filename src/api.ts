@@ -5,6 +5,7 @@ import type {
   AppInfo,
   Credential,
   FileEntry,
+  GithubReleaseInfo,
   LogPsvInput,
   NppesResult,
   Provider,
@@ -198,6 +199,7 @@ export const api = {
     invoke<void>("delete_archived_document", { credentialId }),
   deleteArchivedFile: (providerId: number, relativePath: string) =>
     invoke<void>("delete_archived_file", { providerId, relativePath }),
+  checkGithubRelease: () => invoke<GithubReleaseInfo>("check_github_release"),
 
   // Native dialogs
   pickFile: async (

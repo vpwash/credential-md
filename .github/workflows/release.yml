@@ -1,4 +1,4 @@
-name: Release CredTrack
+name: Release CredTrack (Portable)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build-and-release:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -33,15 +33,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build and publish Tauri release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Build portable CredTrack.exe
+        run: npm run tauri build
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          tagName: v__VERSION__
-          releaseName: "CredTrack v__VERSION__"
-          releaseBody: "See the assets below to download and install this version, or update directly from inside CredTrack."
-          releaseDraft: false
-          prerelease: false
+          files: src-tauri/target/release/CredTrack.exe
+          generate_release_notes: true

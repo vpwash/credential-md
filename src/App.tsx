@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Loader2, X } from "lucide-react";
-import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { Download, ExternalLink, X } from "lucide-react";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { api } from "./api";
 import type {
   AppInfo,
+  GithubReleaseInfo,
   NavSection,
   ProviderWithCredentials,
   SettingsMap,
@@ -35,8 +35,9 @@ export function App() {
   const [providers, setProviders] = useState<ProviderWithCredentials[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const [bannerUpdate, setBannerUpdate] = useState<Update | null>(null);
-  const [installingBannerUpdate, setInstallingBannerUpdate] = useState(false);
+  const [bannerRelease, setBannerRelease] = useState<GithubReleaseInfo | null>(
+    null
+  );
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -100,12 +101,13 @@ export function App() {
           }
         }
         // Silent background check for newer GitHub release (non-blocking)
-        check()
-          .then((u) => {
-            if (u) setBannerUpdate(u);
+        api
+          .checkGithubRelease()
+          .then((info) => {
+            if (info.has_update) setBannerRelease(info);
           })
           .catch(() => {
-            // Ignore offline / dev / no-release-yet errors on startup
+            // Ignore offline / no-release-yet errors on startup
           });
       } catch (err) {
         notify(`Startup error: ${String(err)}`);
@@ -179,43 +181,36 @@ export function App() {
         />
 
         <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
-          {bannerUpdate && (
+          {bannerRelease && (
             <div className="mb-4 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-3 text-xs text-blue-900">
               <div className="flex items-center gap-2">
                 <Download className="w-4 h-4 text-blue-700 shrink-0" />
                 <span>
                   A new version of CredTrack (
-                  <strong>v{bannerUpdate.version}</strong>) is available from
-                  GitHub.
+                  <strong>v{bannerRelease.latest_version}</strong>) is available
+                  on GitHub.
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={installingBannerUpdate}
-                  onClick={async () => {
-                    setInstallingBannerUpdate(true);
-                    try {
-                      await bannerUpdate.downloadAndInstall();
-                      await relaunch();
-                    } catch (err) {
-                      setInstallingBannerUpdate(false);
-                      notify(`Update failed: ${String(err)}`);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                  onClick={() => openExternal(bannerRelease.download_url)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
                 >
-                  {installingBannerUpdate ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5" />
-                  )}
-                  {installingBannerUpdate ? "Installing..." : "Update & Restart"}
+                  <Download className="w-3.5 h-3.5" />
+                  Download Update
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBannerUpdate(null)}
-                  disabled={installingBannerUpdate}
+                  onClick={() => openExternal(bannerRelease.release_url)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-blue-800 bg-white border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Notes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerRelease(null)}
                   className="p-1 text-blue-700 hover:bg-blue-100 rounded-md cursor-pointer"
                   title="Dismiss"
                 >

@@ -11,6 +11,17 @@ export interface AppInfo {
   is_dev: boolean;
 }
 
+export interface GithubReleaseInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_name: string;
+  release_notes: string;
+  published_at: string;
+  release_url: string;
+  download_url: string;
+}
+
 export interface Provider {
   id: number;
   provider_type: ProviderType;

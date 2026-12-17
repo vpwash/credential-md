@@ -16,21 +16,12 @@
     }
   },
   "bundle": {
-    "active": true,
-    "createUpdaterArtifacts": true,
-    "targets": ["nsis"],
+    "active": false,
+    "targets": "all",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
     ]
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgzMkYwMjVFNkY4MDAzOTIKUldTU0E0QnZYZ0l2Z3lKNWgvR2ViS1ZDcTBqYnJMQVlKeU5od3lBak8vK3ZIam5XY3JzdWJVRDkK",
-      "endpoints": [
-        "https://github.com/vpwash/credential-md/releases/latest/download/latest.json"
-      ]
-    }
   }
 }

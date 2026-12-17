@@ -5,15 +5,15 @@ import {
   Shield,
   RefreshCw,
   Download,
+  ExternalLink,
   CheckCircle2,
   AlertCircle,
   Loader2,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
-import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { api } from "../api";
-import type { AppInfo, SettingsMap } from "../types";
+import type { AppInfo, GithubReleaseInfo, SettingsMap } from "../types";
 
 interface SettingsPageProps {
   settings: SettingsMap;
@@ -31,33 +31,32 @@ export function SettingsPage({
   const [form, setForm] = useState<SettingsMap>({ ...settings });
   const [saving, setSaving] = useState(false);
 
-  // Updater state
+  // Release checker state
   const [appVersion, setAppVersion] = useState<string>("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const [releaseInfo, setReleaseInfo] = useState<GithubReleaseInfo | null>(null);
   const [updateStatus, setUpdateStatus] = useState<
-    "idle" | "up-to-date" | "available" | "downloading" | "error"
+    "idle" | "up-to-date" | "available" | "error"
   >("idle");
   const [updateError, setUpdateError] = useState<string>("");
-  const [downloadPct, setDownloadPct] = useState<number>(0);
 
   useEffect(() => {
     getVersion()
       .then((v) => setAppVersion(v))
-      .catch(() => setAppVersion("1.0.0"));
+      .catch(() => setAppVersion("1.1.0"));
   }, []);
 
   const handleCheckForUpdates = async () => {
     setCheckingUpdate(true);
     setUpdateError("");
     try {
-      const update = await check();
-      if (update) {
-        setAvailableUpdate(update);
+      const info = await api.checkGithubRelease();
+      setReleaseInfo(info);
+      setAppVersion(info.current_version);
+      if (info.has_update) {
         setUpdateStatus("available");
-        onNotify(`Update available: CredTrack v${update.version}`);
+        onNotify(`Update available: CredTrack v${info.latest_version}`);
       } else {
-        setAvailableUpdate(null);
         setUpdateStatus("up-to-date");
         onNotify("CredTrack is already up to date.");
       }
@@ -66,33 +65,6 @@ export function SettingsPage({
       setUpdateError(String(err));
     } finally {
       setCheckingUpdate(false);
-    }
-  };
-
-  const handleInstallUpdate = async () => {
-    if (!availableUpdate) return;
-    setUpdateStatus("downloading");
-    setDownloadPct(0);
-    setUpdateError("");
-    let downloaded = 0;
-    let total = 0;
-    try {
-      await availableUpdate.downloadAndInstall((event) => {
-        if (event.event === "Started") {
-          total = event.data.contentLength || 0;
-        } else if (event.event === "Progress") {
-          downloaded += event.data.chunkLength;
-          if (total > 0) {
-            setDownloadPct(Math.min(100, Math.round((downloaded / total) * 100)));
-          }
-        } else if (event.event === "Finished") {
-          setDownloadPct(100);
-        }
-      });
-      await relaunch();
-    } catch (err) {
-      setUpdateStatus("error");
-      setUpdateError(`Update installation failed: ${String(err)}`);
     }
   };
 
@@ -316,24 +288,34 @@ export function SettingsPage({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Checks GitHub Releases (<code className="font-mono">vpwash/credential-md</code>) for newer signed versions.
+              Checks GitHub Releases (<code className="font-mono">vpwash/credential-md</code>) for newer portable versions.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {availableUpdate && updateStatus === "available" && (
-              <button
-                type="button"
-                onClick={handleInstallUpdate}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download &amp; Install v{availableUpdate.version}
-              </button>
+            {releaseInfo && updateStatus === "available" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openExternal(releaseInfo.download_url)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download v{releaseInfo.latest_version}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openExternal(releaseInfo.release_url)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Release Page
+                </button>
+              </>
             )}
             <button
               type="button"
               onClick={handleCheckForUpdates}
-              disabled={checkingUpdate || updateStatus === "downloading"}
+              disabled={checkingUpdate}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               {checkingUpdate ? (
@@ -349,44 +331,32 @@ export function SettingsPage({
         {updateStatus === "up-to-date" && (
           <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>You are running the latest version of CredTrack.</span>
+            <span>
+              You are running the latest version of CredTrack
+              {releaseInfo?.latest_version ? ` (v${releaseInfo.latest_version})` : ""}.
+            </span>
           </div>
         )}
 
-        {updateStatus === "available" && availableUpdate && (
+        {updateStatus === "available" && releaseInfo && (
           <div className="text-xs bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-1 text-blue-900">
             <div className="font-semibold">
-              New version available: v{availableUpdate.version}
-              {availableUpdate.date ? ` (${availableUpdate.date.slice(0, 10)})` : ""}
+              New version available: {releaseInfo.release_name || `v${releaseInfo.latest_version}`}
+              {releaseInfo.published_at ? ` (${releaseInfo.published_at.slice(0, 10)})` : ""}
             </div>
-            {availableUpdate.body && (
-              <p className="text-blue-800 whitespace-pre-wrap">{availableUpdate.body}</p>
+            {releaseInfo.release_notes && (
+              <p className="text-blue-800 whitespace-pre-wrap">{releaseInfo.release_notes}</p>
             )}
-          </div>
-        )}
-
-        {updateStatus === "downloading" && (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-slate-600">
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                Downloading and installing update... App will restart automatically.
-              </span>
-              <span className="font-mono font-semibold">{downloadPct}%</span>
-            </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-blue-600 transition-all duration-200"
-                style={{ width: `${downloadPct}%` }}
-              />
-            </div>
+            <p className="text-[11px] text-blue-700 pt-1">
+              Download the new <code className="font-mono">CredTrack.exe</code> and replace your existing executable to update.
+            </p>
           </div>
         )}
 
         {updateStatus === "error" && updateError && (
           <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span className="break-all">Could not check for updates: {updateError}</span>
+            <span className="break-all">{updateError}</span>
           </div>
         )}
       </div>

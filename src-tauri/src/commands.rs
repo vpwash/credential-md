@@ -2190,3 +2190,118 @@ pub fn delete_archived_file(
 
     Ok(())
 }
+
+#[derive(serde::Serialize)]
+pub struct GithubReleaseInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_name: String,
+    pub release_notes: String,
+    pub published_at: String,
+    pub release_url: String,
+    pub download_url: String,
+}
+
+fn parse_semver_tuple(v: &str) -> (u64, u64, u64) {
+    let clean = v.trim().trim_start_matches(['v', 'V']);
+    let base = clean.split('-').next().unwrap_or(clean);
+    let mut parts = base.split('.');
+    let major = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    (major, minor, patch)
+}
+
+#[tauri::command]
+pub async fn check_github_release() -> Result<GithubReleaseInfo, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let url = "https://api.github.com/repos/vpwash/credential-md/releases/latest";
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("CredTrack-Release-Checker")
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+
+    let resp = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach GitHub: {}", e))?;
+
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err("No GitHub release has been published yet for vpwash/credential-md.".to_string());
+    }
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub API returned status {}", resp.status()));
+    }
+
+    let json: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Failed parsing GitHub response: {}", e))?;
+
+    let tag_name = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let latest_version = tag_name.trim_start_matches(['v', 'V']).to_string();
+    let release_name = json
+        .get("name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&tag_name)
+        .to_string();
+    let release_notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let published_at = json
+        .get("published_at")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let release_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/vpwash/credential-md/releases/latest")
+        .to_string();
+
+    // Prefer direct download URL for CredTrack.exe (or any .exe asset), fallback to release page
+    let download_url = json
+        .get("assets")
+        .and_then(|a| a.as_array())
+        .and_then(|assets| {
+            assets
+                .iter()
+                .find(|a| {
+                    a.get("name")
+                        .and_then(|n| n.as_str())
+                        .map(|n| n.to_lowercase().ends_with(".exe"))
+                        .unwrap_or(false)
+                })
+                .and_then(|a| a.get("browser_download_url").and_then(|u| u.as_str()))
+        })
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| release_url.clone());
+
+    let has_update = !latest_version.is_empty()
+        && parse_semver_tuple(&latest_version) > parse_semver_tuple(&current_version);
+
+    Ok(GithubReleaseInfo {
+        current_version,
+        latest_version,
+        has_update,
+        release_name,
+        release_notes,
+        published_at,
+        release_url,
+        download_url,
+    })
+}
