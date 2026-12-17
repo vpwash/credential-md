@@ -59,7 +59,6 @@ fn to_rel_string(root_dir: &Path, full_path: &Path) -> String {
 }
 
 /// Moves an existing file to `Providers/<folder>/Archive/<YYYY>/` without overwriting.
-<<<<<<< HEAD
 /// Returns `Ok(Some(archived_rel_path))` if a file was moved, or `Ok(None)` if nothing existed.
 fn archive_existing_file(root_dir: &Path, folder_name: &str, existing_rel_path: &str) -> Result<Option<String>, String> {
     if existing_rel_path.trim().is_empty() {
@@ -68,15 +67,6 @@ fn archive_existing_file(root_dir: &Path, folder_name: &str, existing_rel_path: 
     let src = resolve_safe_path(root_dir, existing_rel_path)?;
     if !src.exists() || !src.is_file() {
         return Ok(None);
-=======
-fn archive_existing_file(root_dir: &Path, folder_name: &str, existing_rel_path: &str) -> Result<(), String> {
-    if existing_rel_path.trim().is_empty() {
-        return Ok(());
-    }
-    let src = resolve_safe_path(root_dir, existing_rel_path)?;
-    if !src.exists() || !src.is_file() {
-        return Ok(());
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     }
 
     let year = Local::now().format("%Y").to_string();
@@ -110,7 +100,6 @@ fn archive_existing_file(root_dir: &Path, folder_name: &str, existing_rel_path: 
         fs::copy(&src, &dest).map_err(|e| format!("Failed to copy file to archive: {}", e))?;
         let _ = fs::remove_file(&src);
     }
-<<<<<<< HEAD
     Ok(Some(to_rel_string(root_dir, &dest)))
 }
 
@@ -161,9 +150,6 @@ fn seed_blank_tsca_for_provider(
     )
     .map_err(|e| format!("Failed updating provider blank tsca_master_path: {}", e))?;
     Ok(Some(rel_path))
-=======
-    Ok(())
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 }
 
 fn map_provider(row: &rusqlite::Row) -> rusqlite::Result<Provider> {
@@ -357,11 +343,7 @@ pub fn list_providers(state: State<'_, AppState>) -> Result<Vec<ProviderWithCred
 pub fn get_provider_detail(state: State<'_, AppState>, provider_id: i64) -> Result<ProviderDetail, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
 
-<<<<<<< HEAD
     let mut provider = conn
-=======
-    let provider = conn
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
         .query_row(
             "SELECT id, provider_type, status, first_name, middle_name, last_name, suffix,
                     email, phone, npi, folder_name, initial_appointment_date,
@@ -373,7 +355,6 @@ pub fn get_provider_detail(state: State<'_, AppState>, provider_id: i64) -> Resu
         )
         .map_err(|e| format!("Provider not found: {}", e))?;
 
-<<<<<<< HEAD
     // Ensure every provider starts with a blank Master TSCA in Active/TSCA_Master.pdf
     if provider.tsca_master_path.trim().is_empty() {
         let now = now_iso();
@@ -389,8 +370,6 @@ pub fn get_provider_detail(state: State<'_, AppState>, provider_id: i64) -> Resu
         }
     }
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     let mut cstmt = conn
         .prepare(
             "SELECT id, provider_id, category, label, license_number, issuing_body,
@@ -620,10 +599,7 @@ pub fn save_provider(state: State<'_, AppState>, input: SaveProviderInput) -> Re
 
         let new_id = conn.last_insert_rowid();
         seed_default_credentials(&conn, new_id, &input.provider_type, &now)?;
-<<<<<<< HEAD
         let _ = seed_blank_tsca_for_provider(&conn, &state.root_dir, new_id, &folder_name, &now);
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
         let provider = conn
             .query_row(
@@ -641,7 +617,6 @@ pub fn save_provider(state: State<'_, AppState>, input: SaveProviderInput) -> Re
 }
 
 #[tauri::command]
-<<<<<<< HEAD
 pub fn delete_provider(
     state: State<'_, AppState>,
     provider_id: i64,
@@ -675,12 +650,6 @@ pub fn delete_provider(
         }
     }
 
-=======
-pub fn delete_provider(state: State<'_, AppState>, provider_id: i64) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM providers WHERE id = ?1", params![provider_id])
-        .map_err(|e| format!("Failed deleting provider: {}", e))?;
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     Ok(())
 }
 
@@ -1850,11 +1819,8 @@ fn import_tsca_master_internal(
     conn: &Connection,
     root_dir: &Path,
     provider_id: i64,
-<<<<<<< HEAD
     archive_existing: bool,
     archive_label: Option<&str>,
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     write_fn: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<Provider, String> {
     let (folder_name, existing_path): (String, String) = conn
@@ -1869,7 +1835,6 @@ fn import_tsca_master_internal(
     fs::create_dir_all(&active_dir).map_err(|e| format!("Failed creating Active dir: {}", e))?;
     let dest = active_dir.join("TSCA_Master.pdf");
 
-<<<<<<< HEAD
     // Archive prior TSCA_Master.pdf before replacing when requested (e.g. 3-year reappointment)
     let mut archived_rel: Option<String> = None;
     if archive_existing {
@@ -1879,21 +1844,12 @@ fn import_tsca_master_internal(
             let rel_existing = to_rel_string(root_dir, &dest);
             archived_rel = archive_existing_file(root_dir, &folder_name, &rel_existing)?;
         }
-=======
-    // Archive prior TSCA_Master.pdf before replacing (Archive, Never Overwrite)
-    if !existing_path.is_empty() {
-        archive_existing_file(root_dir, &folder_name, &existing_path)?;
-    } else if dest.exists() {
-        let rel_existing = to_rel_string(root_dir, &dest);
-        archive_existing_file(root_dir, &folder_name, &rel_existing)?;
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     }
 
     write_fn(&dest)?;
 
     let rel_path = to_rel_string(root_dir, &dest);
     let now = now_iso();
-<<<<<<< HEAD
     let today = today_ymd();
 
     if let Some(arch_path) = archived_rel {
@@ -1917,8 +1873,6 @@ fn import_tsca_master_internal(
         );
     }
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     conn.execute(
         "UPDATE providers SET tsca_master_path = ?1, tsca_master_updated_at = ?2, updated_at = ?2 WHERE id = ?3",
         params![rel_path, now, provider_id],
@@ -1942,17 +1896,13 @@ pub fn import_tsca_master_file(
     state: State<'_, AppState>,
     provider_id: i64,
     source_file_path: String,
-<<<<<<< HEAD
     archive_existing: Option<bool>,
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 ) -> Result<Provider, String> {
     let src = PathBuf::from(&source_file_path);
     if !src.exists() {
         return Err(format!("Source PDF not found: {}", source_file_path));
     }
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-<<<<<<< HEAD
     import_tsca_master_internal(
         &conn,
         &state.root_dir,
@@ -1965,13 +1915,6 @@ pub fn import_tsca_master_file(
                 .map_err(|e| format!("Failed copying TSCA Master PDF: {}", e))
         },
     )
-=======
-    import_tsca_master_internal(&conn, &state.root_dir, provider_id, |dest| {
-        fs::copy(&src, dest)
-            .map(|_| ())
-            .map_err(|e| format!("Failed copying TSCA Master PDF: {}", e))
-    })
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 }
 
 #[tauri::command]
@@ -1979,7 +1922,6 @@ pub fn import_tsca_master_bytes(
     state: State<'_, AppState>,
     provider_id: i64,
     bytes: Vec<u8>,
-<<<<<<< HEAD
     archive_existing: Option<bool>,
     archive_label: Option<String>,
 ) -> Result<Provider, String> {
@@ -1994,13 +1936,6 @@ pub fn import_tsca_master_bytes(
             fs::write(dest, &bytes).map_err(|e| format!("Failed writing TSCA Master PDF: {}", e))
         },
     )
-=======
-) -> Result<Provider, String> {
-    let conn = state.db.lock().map_err(|e| e.to_string())?;
-    import_tsca_master_internal(&conn, &state.root_dir, provider_id, |dest| {
-        fs::write(dest, &bytes).map_err(|e| format!("Failed writing TSCA Master PDF: {}", e))
-    })
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 }
 
 #[tauri::command]
@@ -2177,7 +2112,6 @@ pub fn add_archived_document(
     )
     .map_err(|e| e.to_string())
 }
-<<<<<<< HEAD
 
 #[tauri::command]
 pub fn delete_archived_document(
@@ -2256,5 +2190,3 @@ pub fn delete_archived_file(
 
     Ok(())
 }
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d

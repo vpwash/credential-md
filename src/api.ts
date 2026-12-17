@@ -31,13 +31,8 @@ export const api = {
     invoke<ProviderDetail>("get_provider_detail", { providerId }),
   saveProvider: (input: SaveProviderInput) =>
     invoke<Provider>("save_provider", { input }),
-<<<<<<< HEAD
   deleteProvider: (providerId: number, deleteFiles = false) =>
     invoke<void>("delete_provider", { providerId, deleteFiles }),
-=======
-  deleteProvider: (providerId: number) =>
-    invoke<void>("delete_provider", { providerId }),
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   lookupNppesNpi: (npi: string) =>
     invoke<NppesResult>("lookup_nppes_npi", { npi }),
 
@@ -172,7 +167,6 @@ export const api = {
       bytes: Array.from(bytes),
     }),
 
-<<<<<<< HEAD
   importTscaMasterFile: (
     providerId: number,
     sourceFilePath: string,
@@ -193,17 +187,6 @@ export const api = {
       bytes: Array.from(bytes),
       archiveExisting: options?.archiveExisting ?? true,
       archiveLabel: options?.archiveLabel ?? null,
-=======
-  importTscaMasterFile: (providerId: number, sourceFilePath: string) =>
-    invoke<Provider>("import_tsca_master_file", {
-      providerId,
-      sourceFilePath,
-    }),
-  importTscaMasterBytes: (providerId: number, bytes: Uint8Array) =>
-    invoke<Provider>("import_tsca_master_bytes", {
-      providerId,
-      bytes: Array.from(bytes),
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     }),
   importBlankTscaPdf: (sourceFilePath: string) =>
     invoke<FileEntry>("import_blank_tsca_pdf", { sourceFilePath }),
@@ -211,13 +194,10 @@ export const api = {
     invoke<FileEntry | null>("get_blank_tsca_pdf_status"),
   addArchivedDocument: (input: AddArchivedDocInput) =>
     invoke<Credential>("add_archived_document", { input }),
-<<<<<<< HEAD
   deleteArchivedDocument: (credentialId: number) =>
     invoke<void>("delete_archived_document", { credentialId }),
   deleteArchivedFile: (providerId: number, relativePath: string) =>
     invoke<void>("delete_archived_file", { providerId, relativePath }),
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
   // Native dialogs
   pickFile: async (

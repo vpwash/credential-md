@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-<<<<<<< HEAD
 import { Download, Loader2, X } from "lucide-react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 import { api } from "./api";
 import type {
   AppInfo,
@@ -38,11 +35,8 @@ export function App() {
   const [providers, setProviders] = useState<ProviderWithCredentials[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-<<<<<<< HEAD
   const [bannerUpdate, setBannerUpdate] = useState<Update | null>(null);
   const [installingBannerUpdate, setInstallingBannerUpdate] = useState(false);
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -65,11 +59,7 @@ export function App() {
     return tpls;
   };
 
-<<<<<<< HEAD
   // Initial load + seed bundled starter .docx templates and blank lhl234.pdf on first run
-=======
-  // Initial load + seed bundled starter .docx templates on first run
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   useEffect(() => {
     (async () => {
       try {
@@ -95,7 +85,6 @@ export function App() {
           const updatedTpls = await api.listTemplates();
           setTemplates(updatedTpls);
         }
-<<<<<<< HEAD
 
         // Auto-seed official blank fillable Form LHL234 (TSCA) into Templates/TSCA/lhl234.pdf
         const blankTsca = await api.getBlankTscaPdfStatus();
@@ -118,8 +107,6 @@ export function App() {
           .catch(() => {
             // Ignore offline / dev / no-release-yet errors on startup
           });
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       } catch (err) {
         notify(`Startup error: ${String(err)}`);
       }
@@ -192,7 +179,6 @@ export function App() {
         />
 
         <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
-<<<<<<< HEAD
           {bannerUpdate && (
             <div className="mb-4 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-3 text-xs text-blue-900">
               <div className="flex items-center gap-2">
@@ -238,8 +224,6 @@ export function App() {
               </div>
             </div>
           )}
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
           {selectedProviderId !== null ? (
             <ProviderDetailPage
               providerId={selectedProviderId}
@@ -263,11 +247,8 @@ export function App() {
               settings={settings}
               searchQuery={searchQuery}
               onSelectProvider={handleOpenProvider}
-<<<<<<< HEAD
               onDataChanged={refreshAll}
               onNotify={notify}
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
             />
           ) : activeNav === "expirations" ? (
             <ExpirationsPage

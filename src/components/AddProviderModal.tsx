@@ -103,11 +103,7 @@ export function AddProviderModal({ onClose, onSaved }: AddProviderModalProps) {
               Add New Provider
             </h2>
             <p className="text-xs text-slate-500">
-<<<<<<< HEAD
               Creates portable Active/Archive folders, seeds standard credential rows, and initializes a blank Master TSCA (Form LHL234).
-=======
-              Creates portable Active/Archive folders and seeds standard credential rows.
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
             </p>
           </div>
           <button

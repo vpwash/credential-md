@@ -45,7 +45,6 @@ import {
 import { generatePsvSummaryDocx } from "../utils/docxEngine";
 import { buildSurveyorAuditBinderPdf } from "../utils/auditBinder";
 import {
-<<<<<<< HEAD
   buildMasterTscaFromTransfer,
   extractTscaDataFromPdf,
   getTscaTemplateFields,
@@ -56,21 +55,13 @@ import {
   type TscaExtractionResult,
   type TscaPdfInfo,
   type TscaTemplateField,
-=======
-  inspectTscaPdf,
-  spliceTscaMasterPages8to12,
-  type TscaPdfInfo,
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 } from "../utils/tscaPdf";
 import { StatusBadge } from "../components/StatusBadge";
 import { GeneratePacketModal } from "../components/GeneratePacketModal";
 import { ReturnFromBoldSignModal } from "../components/ReturnFromBoldSignModal";
 import { LogPsvModal } from "../components/LogPsvModal";
-<<<<<<< HEAD
 import { TscaTransferReviewModal } from "../components/TscaTransferReviewModal";
 import { TscaFormFieldsEditor } from "../components/TscaFormFieldsEditor";
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
 interface ProviderDetailPageProps {
   providerId: number;
@@ -110,7 +101,6 @@ export function ProviderDetailPage({
   const [tscaPdfInfo, setTscaPdfInfo] = useState<TscaPdfInfo | null>(null);
   const [tscaDragOver, setTscaDragOver] = useState(false);
   const [tscaUploading, setTscaUploading] = useState(false);
-<<<<<<< HEAD
   const [openingTscaPdf, setOpeningTscaPdf] = useState(false);
   const [showManualTsca, setShowManualTsca] = useState(false);
   const [tscaFieldSchema, setTscaFieldSchema] = useState<TscaTemplateField[]>(
@@ -128,9 +118,6 @@ export function ProviderDetailPage({
     extraction: TscaExtractionResult;
   } | null>(null);
   const [applyingTscaTransfer, setApplyingTscaTransfer] = useState(false);
-=======
-  const [showManualTsca, setShowManualTsca] = useState(false);
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
   // Add Archived Document modal state
   const [showAddArchivedModal, setShowAddArchivedModal] = useState(false);
@@ -143,7 +130,6 @@ export function ProviderDetailPage({
     source_file_path: "",
   });
   const [savingArchived, setSavingArchived] = useState(false);
-<<<<<<< HEAD
   const [pendingArchiveDelete, setPendingArchiveDelete] = useState<{
     kind: "record" | "file";
     label: string;
@@ -154,8 +140,6 @@ export function ProviderDetailPage({
   const [showDeleteProviderModal, setShowDeleteProviderModal] = useState(false);
   const [deleteProviderFiles, setDeleteProviderFiles] = useState(true);
   const [deletingProvider, setDeletingProvider] = useState(false);
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
   // TSCA & Profile form state
   const [profileForm, setProfileForm] = useState<{
@@ -198,7 +182,6 @@ export function ProviderDetailPage({
         last_reappointment_date: d.provider.last_reappointment_date || "",
         next_reappointment_due: d.provider.next_reappointment_due || "",
       });
-<<<<<<< HEAD
       let parsedTsca: TscaData = {};
       try {
         parsedTsca = JSON.parse(d.provider.tsca_json || "{}");
@@ -213,13 +196,6 @@ export function ProviderDetailPage({
       setTscaFieldValues(savedFormFields);
       setTscaFieldsDirty(false);
 
-=======
-      try {
-        setTscaForm(JSON.parse(d.provider.tsca_json || "{}"));
-      } catch {
-        setTscaForm({});
-      }
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       const f = await api.listProviderFiles(providerId);
       setFiles(f);
 
@@ -228,7 +204,6 @@ export function ProviderDetailPage({
           const pdfBytes = await api.readFileBytes(d.provider.tsca_master_path);
           const info = await inspectTscaPdf(pdfBytes);
           setTscaPdfInfo(info);
-<<<<<<< HEAD
 
           // If provider already has a populated Master TSCA PDF from prior import
           // but form_fields wasn't saved yet, hydrate editable fields from it.
@@ -253,8 +228,6 @@ export function ProviderDetailPage({
               // Non-fatal
             }
           }
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
         } catch {
           setTscaPdfInfo(null);
         }
@@ -272,7 +245,6 @@ export function ProviderDetailPage({
     loadDetail();
   }, [providerId]);
 
-<<<<<<< HEAD
   // Load Form LHL234 editable field schema once when TSCA tab is opened
   useEffect(() => {
     if (tab !== "tsca" || tscaFieldSchema.length > 0) {
@@ -302,8 +274,6 @@ export function ProviderDetailPage({
     };
   }, [tab, tscaFieldSchema.length]);
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   const handleAttachClick = async (cred: Credential) => {
     const picked = await api.pickFile(`Attach file for ${cred.label}`, [
       { name: "Documents", extensions: ["pdf", "png", "jpg", "jpeg", "docx"] },
@@ -335,7 +305,6 @@ export function ProviderDetailPage({
     }
   };
 
-<<<<<<< HEAD
   const getBlankTemplateBytes = async (): Promise<Uint8Array> => {
     const status = await api.getBlankTscaPdfStatus();
     if (status) {
@@ -582,50 +551,27 @@ export function ProviderDetailPage({
   const handleImportTscaMasterClick = async () => {
     const picked = await api.pickFile(
       "Select Provider TSCA PDF to Transfer into Master TSCA (Form LHL234)",
-=======
-  const handleImportTscaMasterClick = async () => {
-    const picked = await api.pickFile(
-      "Import Full Master TSCA PDF (Texas Form LHL234)",
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       [{ name: "PDF Documents", extensions: ["pdf"] }]
     );
     if (!picked) return;
     setTscaUploading(true);
     try {
-<<<<<<< HEAD
       const uploadedBytes = await api.readExternalFileBytes(picked);
       const filename = picked.split(/[\\/]/).pop() || "TSCA.pdf";
       await startInitialTscaTransfer(uploadedBytes, filename);
     } catch (err) {
       onNotify(`TSCA PDF import failed: ${String(err)}`);
-=======
-      await api.importTscaMasterFile(providerId, picked);
-      onNotify("Full Master TSCA PDF imported (previous version archived if present)");
-      await loadDetail();
-      onDataChanged();
-    } catch (err) {
-      onNotify(`TSCA PDF import failed: ${String(err)}`);
-    } finally {
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       setTscaUploading(false);
     }
   };
 
   const handleUpdateTscaPages8to12Click = async () => {
     if (!detail?.provider.tsca_master_path) {
-<<<<<<< HEAD
       onNotify("A Master TSCA PDF is required before updating pages 8–12.");
       return;
     }
     const picked = await api.pickFile(
       "Select Reappointment Pages 8–12 PDF (Archives Entire Old Master TSCA)",
-=======
-      onNotify("Import a full Master TSCA PDF first before updating pages 8–12.");
-      return;
-    }
-    const picked = await api.pickFile(
-      "Select New Pages 8–12 PDF to Splice into Master TSCA",
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       [{ name: "PDF Documents", extensions: ["pdf"] }]
     );
     if (!picked) return;
@@ -639,7 +585,6 @@ export function ProviderDetailPage({
         existingBytes,
         newPagesBytes
       );
-<<<<<<< HEAD
       // Archive the ENTIRE previous TSCA_Master.pdf (including old pages 8–12, as-is) before saving the updated Master
       await api.importTscaMasterBytes(providerId, merged.bytes, {
         archiveExisting: true,
@@ -647,12 +592,6 @@ export function ProviderDetailPage({
       });
       onNotify(
         `Archived entire previous Master TSCA (including old pages 8–12) and replaced pages 8–12 (${merged.pageCount} total pages)`
-=======
-      // importTscaMasterBytes archives the old TSCA_Master.pdf into Archive/<YYYY>/ before saving the new merged PDF
-      await api.importTscaMasterBytes(providerId, merged.bytes);
-      onNotify(
-        `Archived old Master TSCA and spliced ${merged.insertedCount} page(s) as pages 8–12 (${merged.pageCount} total pages)`
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       );
       await loadDetail();
       onDataChanged();
@@ -672,7 +611,6 @@ export function ProviderDetailPage({
       onNotify("Please drop a .pdf file for the Master TSCA (Form LHL234).");
       return;
     }
-<<<<<<< HEAD
     try {
       const droppedBytes = new Uint8Array(await file.arrayBuffer());
       // If Master TSCA is still blank (or missing), run Initial TSCA Transfer (extract data + replace pages 8–12, discard raw upload).
@@ -684,17 +622,6 @@ export function ProviderDetailPage({
         tscaPdfInfo.pageCount >= 12
       ) {
         setTscaUploading(true);
-=======
-    setTscaUploading(true);
-    try {
-      const droppedBytes = new Uint8Array(await file.arrayBuffer());
-      // If a Master TSCA PDF (>= 12 pages) already exists, archive old app, remove old pages 8–12, and insert dropped PDF as pages 8–12
-      if (
-        detail?.provider.tsca_master_path &&
-        tscaPdfInfo &&
-        tscaPdfInfo.pageCount >= 12
-      ) {
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
         const existingBytes = await api.readFileBytes(
           detail.provider.tsca_master_path
         );
@@ -702,7 +629,6 @@ export function ProviderDetailPage({
           existingBytes,
           droppedBytes
         );
-<<<<<<< HEAD
         await api.importTscaMasterBytes(providerId, merged.bytes, {
           archiveExisting: true,
           archiveLabel: `Archived Master TSCA Application (Reappointment ${todayYmd()})`,
@@ -769,22 +695,6 @@ export function ProviderDetailPage({
       onNotify(`Failed deleting archived document: ${String(err)}`);
     } finally {
       setDeletingArchive(false);
-=======
-        await api.importTscaMasterBytes(providerId, merged.bytes);
-        onNotify(
-          `Archived old Master TSCA and spliced "${file.name}" (${merged.insertedCount} pages) as pages 8–12`
-        );
-      } else {
-        await api.importTscaMasterBytes(providerId, droppedBytes);
-        onNotify("Master TSCA PDF imported into Active/TSCA_Master.pdf");
-      }
-      await loadDetail();
-      onDataChanged();
-    } catch (err) {
-      onNotify(`TSCA PDF update failed: ${String(err)}`);
-    } finally {
-      setTscaUploading(false);
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     }
   };
 
@@ -869,14 +779,10 @@ export function ProviderDetailPage({
         initial_appointment_date: profileForm.initial_appointment_date || null,
         last_reappointment_date: profileForm.last_reappointment_date || null,
         next_reappointment_due: profileForm.next_reappointment_due || null,
-<<<<<<< HEAD
         tsca_json: JSON.stringify({
           ...tscaForm,
           form_fields: tscaFieldValues,
         }),
-=======
-        tsca_json: JSON.stringify(tscaForm),
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       });
       await loadDetail();
       onDataChanged();
@@ -1064,7 +970,6 @@ export function ProviderDetailPage({
               )}
               Export Audit Binder (PDF)
             </button>
-<<<<<<< HEAD
             <button
               onClick={() => {
                 setDeleteProviderFiles(true);
@@ -1076,8 +981,6 @@ export function ProviderDetailPage({
               <Trash2 className="w-4 h-4" />
               Delete
             </button>
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
           </div>
         </div>
 
@@ -1153,7 +1056,6 @@ export function ProviderDetailPage({
                     <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
                       Too Short ({tscaPdfInfo.pageCount} pages — need ≥ 12)
                     </span>
-<<<<<<< HEAD
                   ) : tscaPdfInfo?.isBlankTemplate ? (
                     <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                       Blank Starter TSCA · Ready for Initial Upload
@@ -1161,25 +1063,15 @@ export function ProviderDetailPage({
                   ) : (
                     <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Populated · Ready for 3-Year Reappointment
-=======
-                  ) : (
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      On File · Ready for Recredentialing
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                     </span>
                   )
                 ) : (
                   <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-red-50 text-red-700 border border-red-200">
-<<<<<<< HEAD
                     Not Initialized
-=======
-                    Not Imported
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                   </span>
                 )}
               </div>
               {provider.tsca_master_path ? (
-<<<<<<< HEAD
                 <div className="mt-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-600">
                     <span className="font-mono text-[11px] text-slate-500">
@@ -1209,29 +1101,6 @@ export function ProviderDetailPage({
                 <p className="mt-1 text-xs text-slate-500">
                   Drag and drop the provider&apos;s TSCA PDF here (or click Upload) to transfer data into{" "}
                   <code className="font-mono">Active/TSCA_Master.pdf</code> and replace pages 8–12.
-=======
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-600">
-                  <span className="font-mono text-[11px] text-slate-500">
-                    Active/TSCA_Master.pdf
-                  </span>
-                  {tscaPdfInfo && (
-                    <span>
-                      <strong>{tscaPdfInfo.pageCount}</strong> pages ·{" "}
-                      <strong>{tscaPdfInfo.fieldCount}</strong> fillable AcroForm fields
-                    </span>
-                  )}
-                  {provider.tsca_master_updated_at && (
-                    <span>
-                      Updated:{" "}
-                      <strong>{provider.tsca_master_updated_at.slice(0, 10)}</strong>
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <p className="mt-1 text-xs text-slate-500">
-                  Drag and drop the provider&apos;s filled Form LHL234 PDF here (or click Upload) to store{" "}
-                  <code className="font-mono">Active/TSCA_Master.pdf</code>. Pages 8–12 are auto-extracted for 3-year recredentialing.
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                 </p>
               )}
             </div>
@@ -1241,7 +1110,6 @@ export function ProviderDetailPage({
             {provider.tsca_master_path && (
               <button
                 type="button"
-<<<<<<< HEAD
                 onClick={handleViewMasterTscaPdf}
                 disabled={openingTscaPdf}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
@@ -1268,25 +1136,11 @@ export function ProviderDetailPage({
               Edit TSCA Fields
             </button>
             {provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate && (
-=======
-                onClick={() => api.openFileWithDefaultApp(provider.tsca_master_path)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Open PDF
-              </button>
-            )}
-            {provider.tsca_master_path && (
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
               <button
                 type="button"
                 onClick={handleUpdateTscaPages8to12Click}
                 disabled={tscaUploading}
-<<<<<<< HEAD
                 title="Archives the entire current Master TSCA (including old pages 8–12) as-is, then replaces pages 8–12 with the new PDF"
-=======
-                title="Archives current TSCA_Master.pdf, removes pages 8–12, and splices the selected PDF as the new pages 8–12"
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
               >
                 {tscaUploading ? (
@@ -1294,11 +1148,7 @@ export function ProviderDetailPage({
                 ) : (
                   <Layers className="w-3.5 h-3.5" />
                 )}
-<<<<<<< HEAD
                 Upload Reappointment Pages 8–12
-=======
-                Update Pages 8–12
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
               </button>
             )}
             <button
@@ -1306,11 +1156,7 @@ export function ProviderDetailPage({
               onClick={handleImportTscaMasterClick}
               disabled={tscaUploading}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer ${
-<<<<<<< HEAD
                 provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate
-=======
-                provider.tsca_master_path
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                   ? "text-slate-700 bg-white border border-[#E2E8F0] hover:bg-slate-50"
                   : "text-white bg-blue-700 hover:bg-blue-800"
               }`}
@@ -1320,13 +1166,9 @@ export function ProviderDetailPage({
               ) : (
                 <Upload className="w-3.5 h-3.5" />
               )}
-<<<<<<< HEAD
               {provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate
                 ? "Re-Transfer Full TSCA"
                 : "Upload & Transfer Initial TSCA"}
-=======
-              {provider.tsca_master_path ? "Replace Full PDF" : "Upload Master TSCA PDF"}
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
             </button>
           </div>
         </div>
@@ -1496,7 +1338,6 @@ export function ProviderDetailPage({
 
       {/* TAB 2: TSCA & Profile Data */}
       {tab === "tsca" && (
-<<<<<<< HEAD
         <div className="space-y-5">
           <TscaFormFieldsEditor
             schema={tscaFieldSchema}
@@ -1525,12 +1366,6 @@ export function ProviderDetailPage({
             onSubmit={handleSaveProfileAndTsca}
             className="bg-white rounded-xl border border-[#E2E8F0] p-6 shadow-2xs space-y-6"
           >
-=======
-        <form
-          onSubmit={handleSaveProfileAndTsca}
-          className="bg-white rounded-xl border border-[#E2E8F0] p-6 shadow-2xs space-y-6"
-        >
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
             <div>
               <h2 className="text-base font-semibold text-[#0F172A]">
@@ -1849,10 +1684,7 @@ export function ProviderDetailPage({
             )}
           </div>
         </form>
-<<<<<<< HEAD
         </div>
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       )}
 
       {/* TAB 3: PSV Audit Log */}
@@ -2062,7 +1894,6 @@ export function ProviderDetailPage({
                             </button>
                           )}
                           <button
-<<<<<<< HEAD
                             onClick={() =>
                               setPendingArchiveDelete({
                                 kind: "record",
@@ -2073,15 +1904,6 @@ export function ProviderDetailPage({
                             }
                             className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
                             title="Delete archived record and file from disk"
-=======
-                            onClick={async () => {
-                              await api.deleteCredential(c.id);
-                              await loadDetail();
-                              onDataChanged();
-                            }}
-                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                            title="Remove record from database (file remains in Archive folder)"
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -2155,7 +1977,6 @@ export function ProviderDetailPage({
                         {f.modified_at}
                       </td>
                       <td className="py-3 px-4 text-right">
-<<<<<<< HEAD
                         <div className="inline-flex items-center gap-2">
                           <button
                             onClick={() => api.openFileWithDefaultApp(f.relative_path)}
@@ -2179,14 +2000,6 @@ export function ProviderDetailPage({
                             </button>
                           )}
                         </div>
-=======
-                        <button
-                          onClick={() => api.openFileWithDefaultApp(f.relative_path)}
-                          className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                        >
-                          Open File
-                        </button>
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                       </td>
                     </tr>
                   ))}
@@ -2528,7 +2341,6 @@ export function ProviderDetailPage({
         </div>
       )}
 
-<<<<<<< HEAD
       {showDeleteProviderModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xl w-full max-w-md p-6">
@@ -2651,8 +2463,6 @@ export function ProviderDetailPage({
         />
       )}
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       {/* Modals */}
       {showPacketModal && (
         <GeneratePacketModal

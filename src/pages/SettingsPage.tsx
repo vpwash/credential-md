@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 import { useEffect, useState } from "react";
 import {
   Save,
@@ -13,10 +12,6 @@ import {
 import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-=======
-import { useState } from "react";
-import { Save, HardDrive, Shield } from "lucide-react";
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 import { api } from "../api";
 import type { AppInfo, SettingsMap } from "../types";
 
@@ -36,7 +31,6 @@ export function SettingsPage({
   const [form, setForm] = useState<SettingsMap>({ ...settings });
   const [saving, setSaving] = useState(false);
 
-<<<<<<< HEAD
   // Updater state
   const [appVersion, setAppVersion] = useState<string>("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -102,8 +96,6 @@ export function SettingsPage({
     }
   };
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -310,7 +302,6 @@ export function SettingsPage({
         </div>
       </form>
 
-<<<<<<< HEAD
       {/* Software Updates (GitHub Releases) */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -400,8 +391,6 @@ export function SettingsPage({
         )}
       </div>
 
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
       {/* Portable Architecture Diagnostics */}
       {appInfo && (
         <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 shadow-2xs space-y-3">

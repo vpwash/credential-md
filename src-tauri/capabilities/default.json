@@ -8,12 +8,8 @@
     "shell:allow-open",
     "dialog:default",
     "clipboard-manager:allow-write-text",
-<<<<<<< HEAD
     "clipboard-manager:allow-read-text",
     "updater:default",
     "process:allow-restart"
-=======
-    "clipboard-manager:allow-read-text"
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   ]
 }

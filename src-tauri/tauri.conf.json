@@ -16,20 +16,14 @@
     }
   },
   "bundle": {
-<<<<<<< HEAD
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
-=======
-    "active": false,
-    "targets": "all",
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
     ]
-<<<<<<< HEAD
   },
   "plugins": {
     "updater": {
@@ -38,7 +32,5 @@
         "https://github.com/vpwash/credential-md/releases/latest/download/latest.json"
       ]
     }
-=======
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
   }
 }

@@ -242,13 +242,9 @@ export interface TscaData {
   // Work History & Disclosures
   work_history_summary?: string;
   disclosure_notes?: string;
-<<<<<<< HEAD
   // Complete Form LHL234 editable field values (pages 1–7 & 13–20; excludes pages 8–12)
   form_fields?: Record<string, string>;
   [key: string]: string | Record<string, string> | undefined;
-=======
-  [key: string]: string | undefined;
->>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 }
 
 export interface RequestedAttachment {
