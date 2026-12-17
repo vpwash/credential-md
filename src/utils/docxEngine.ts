@@ -56,7 +56,10 @@ export function buildPlaceholderDictionary(
 
   const flattenedTsca: Record<string, string> = {};
   for (const [k, v] of Object.entries(tsca)) {
+<<<<<<< HEAD
     if (typeof v !== "string") continue;
+=======
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     const key = k.startsWith("tsca_") ? k : `tsca_${k}`;
     flattenedTsca[key] = v || "";
   }

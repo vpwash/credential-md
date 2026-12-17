@@ -36,6 +36,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+<<<<<<< HEAD
         .plugin(tauri_plugin_process::init())
         .manage(app_state)
         .setup(move |app| {
@@ -43,6 +44,10 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
 
+=======
+        .manage(app_state)
+        .setup(move |app| {
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
             // Create the main window programmatically with explicit WebView2 data_directory
             let _window = WebviewWindowBuilder::new(
                 app,
@@ -98,8 +103,11 @@ pub fn run() {
             commands::import_blank_tsca_pdf,
             commands::get_blank_tsca_pdf_status,
             commands::add_archived_document,
+<<<<<<< HEAD
             commands::delete_archived_document,
             commands::delete_archived_file,
+=======
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
         ])
         .run(tauri::generate_context!())
         .expect("Error while running CredTrack application");

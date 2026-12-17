@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
+<<<<<<< HEAD
 import { ChevronRight, FolderOpen, Trash2, Loader2 } from "lucide-react";
 import { api } from "../api";
 import type { Provider, ProviderWithCredentials, SettingsMap } from "../types";
+=======
+import { ChevronRight, FolderOpen } from "lucide-react";
+import { api } from "../api";
+import type { ProviderWithCredentials, SettingsMap } from "../types";
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 import { formatProviderFullName, getCredentialSeverity } from "../utils/dates";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -10,8 +16,11 @@ interface ProvidersPageProps {
   settings: SettingsMap;
   searchQuery: string;
   onSelectProvider: (id: number) => void;
+<<<<<<< HEAD
   onDataChanged: () => void;
   onNotify: (msg: string) => void;
+=======
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 }
 
 export function ProvidersPage({
@@ -19,6 +28,7 @@ export function ProvidersPage({
   settings,
   searchQuery,
   onSelectProvider,
+<<<<<<< HEAD
   onDataChanged,
   onNotify,
 }: ProvidersPageProps) {
@@ -46,6 +56,11 @@ export function ProvidersPage({
       setDeleting(false);
     }
   };
+=======
+}: ProvidersPageProps) {
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "MD" | "DO" | "CRNA">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "Active" | "Onboarding" | "Inactive">("ALL");
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
 
   const warningDays = Number(settings.alert_days_warning || 90);
   const urgentDays = Number(settings.alert_days_urgent || 30);
@@ -126,7 +141,11 @@ export function ProvidersPage({
                   <th className="py-3 px-4">Next Reappt Due</th>
                   <th className="py-3 px-4">Compliance Health</th>
                   <th className="py-3 px-4">Signing Cycle</th>
+<<<<<<< HEAD
                   <th className="py-3 px-4 text-right">Actions</th>
+=======
+                  <th className="py-3 px-4 text-right">Folder</th>
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] text-sm">
@@ -207,6 +226,7 @@ export function ProvidersPage({
                         className="py-3.5 px-4 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
+<<<<<<< HEAD
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             onClick={() =>
@@ -231,6 +251,20 @@ export function ProvidersPage({
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+=======
+                        <button
+                          onClick={() =>
+                            api.openFolderInExplorer(
+                              `Providers/${provider.folder_name}`
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-[#E2E8F0] rounded-md hover:bg-slate-50 cursor-pointer"
+                          title={`Open Providers/${provider.folder_name}`}
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                          Open
+                        </button>
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
                       </td>
                     </tr>
                   );
@@ -240,6 +274,7 @@ export function ProvidersPage({
           </div>
         )}
       </div>
+<<<<<<< HEAD
       {pendingDelete && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xl w-full max-w-md p-6">
@@ -298,6 +333,8 @@ export function ProvidersPage({
           </div>
         </div>
       )}
+=======
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
     </div>
   );
 }

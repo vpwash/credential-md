@@ -1,1 +1,5 @@
+<<<<<<< HEAD
 {"default":{"identifier":"default","description":"Default capability for CredTrack main window","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open","dialog:default","clipboard-manager:allow-write-text","clipboard-manager:allow-read-text","updater:default","process:allow-restart"]}}
+=======
+{"default":{"identifier":"default","description":"Default capability for CredTrack main window","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open","dialog:default","clipboard-manager:allow-write-text","clipboard-manager:allow-read-text"]}}
+>>>>>>> b4849987977615cf349433eb2d2f0126898b218d
