@@ -106,6 +106,8 @@ export function ProviderDetailPage({
   const [tscaFieldSchema, setTscaFieldSchema] = useState<TscaTemplateField[]>(
     []
   );
+  const [blankTemplateBytes, setBlankTemplateBytes] =
+    useState<Uint8Array | null>(null);
   const [loadingTscaSchema, setLoadingTscaSchema] = useState(false);
   const [tscaFieldValues, setTscaFieldValues] = useState<
     Record<string, string>
@@ -257,6 +259,7 @@ export function ProviderDetailPage({
         const blankBytes = await getBlankTemplateBytes();
         const schema = await getTscaTemplateFields(blankBytes);
         if (!cancelled) {
+          setBlankTemplateBytes(blankBytes);
           setTscaFieldSchema(schema);
         }
       } catch (err) {
@@ -1340,6 +1343,7 @@ export function ProviderDetailPage({
       {tab === "tsca" && (
         <div className="space-y-5">
           <TscaFormFieldsEditor
+            blankTemplateBytes={blankTemplateBytes}
             schema={tscaFieldSchema}
             loadingSchema={loadingTscaSchema}
             values={tscaFieldValues}

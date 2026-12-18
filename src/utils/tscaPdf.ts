@@ -31,12 +31,19 @@ export interface ExtractedTscaField {
 }
 
 export interface TscaTemplateField {
+  id: string; // Unique per widget (name + widgetIndex)
   name: string;
   page: number; // 1-indexed (1..7, 13..20 — never 8..12)
   kind: "text" | "checkbox" | "dropdown" | "radio";
   options?: string[];
+  optionValue?: string; // For radio widgets: the exact option value this box selects (e.g. "Yes" / "No")
+  multiline?: boolean;
   x: number;
   y: number;
+  width: number;
+  height: number;
+  pageWidth: number;
+  pageHeight: number;
 }
 
 export const TSCA_PAGE_LABELS: Record<number, string> = {
@@ -1328,15 +1335,21 @@ export async function getTscaTemplateFields(
   const pageIndexByRef = new Map<string, number>();
   pages.forEach((p, idx) => pageIndexByRef.set(p.ref.toString(), idx));
 
-  const seen = new Set<string>();
   const fieldsOut: TscaTemplateField[] = [];
   const form = templateDoc.getForm();
 
   for (const field of form.getFields()) {
     let kind: TscaTemplateField["kind"] | null = null;
     let options: string[] | undefined;
-    if (field instanceof PDFTextField) kind = "text";
-    else if (field instanceof PDFCheckBox) kind = "checkbox";
+    let multiline = false;
+    if (field instanceof PDFTextField) {
+      kind = "text";
+      try {
+        multiline = field.isMultiline();
+      } catch {
+        multiline = false;
+      }
+    } else if (field instanceof PDFCheckBox) kind = "checkbox";
     else if (field instanceof PDFDropdown) {
       kind = "dropdown";
       try {
@@ -1355,27 +1368,60 @@ export async function getTscaTemplateFields(
     if (!kind) continue;
 
     const name = field.getName();
-    if (seen.has(name)) continue;
-
     const widgets = field.acroField.getWidgets();
-    for (const w of widgets) {
+
+    for (let wi = 0; wi < widgets.length; wi++) {
+      const w = widgets[wi];
       const pRef = w.P();
       const pageIndex = pRef ? pageIndexByRef.get(pRef.toString()) : undefined;
       if (pageIndex === undefined) continue;
       // Exclude pages 8–12 (0-based indices 7..=11)
       if (pageIndex >= 7 && pageIndex <= 11) continue;
 
-      const rect = w.getRectangle();
-      seen.add(name);
+      const rawRect = w.getRectangle();
+      // Normalize negative width/height rectangles (e.g. Page 2 radio buttons with height: -7)
+      const normX = Math.min(rawRect.x, rawRect.x + rawRect.width);
+      const normY = Math.min(rawRect.y, rawRect.y + rawRect.height);
+      const normW = Math.abs(rawRect.width);
+      const normH = Math.abs(rawRect.height);
+      if (normW < 1 || normH < 1) continue;
+
+      // Determine the exact option value for each radio button widget
+      let optionValue: string | undefined;
+      if (kind === "radio") {
+        let onVal: string | undefined;
+        try {
+          onVal = w.getOnValue()?.decodeText();
+        } catch {
+          onVal = undefined;
+        }
+        if (onVal && options && options.includes(onVal)) {
+          optionValue = onVal;
+        } else if (options && options[wi]) {
+          optionValue = options[wi];
+        } else if (onVal) {
+          optionValue = onVal;
+        } else {
+          optionValue = "Yes";
+        }
+      }
+
+      const { width: pageWidth, height: pageHeight } = pages[pageIndex].getSize();
       fieldsOut.push({
+        id: `${name}__w${wi}`,
         name,
         page: pageIndex + 1,
         kind,
         options,
-        x: rect.x,
-        y: rect.y,
+        optionValue,
+        multiline: multiline || normH > 28,
+        x: normX,
+        y: normY,
+        width: normW,
+        height: normH,
+        pageWidth,
+        pageHeight,
       });
-      break;
     }
   }
 
@@ -1407,10 +1453,13 @@ export async function populateMasterTscaFromFields(
   preservedPages8to12: boolean;
 }> {
   const schema = await getTscaTemplateFields(blankTemplateBytes);
+  const appliedNames = new Set<string>();
   const fieldsToApply: ExtractedTscaField[] = [];
   for (const sf of schema) {
+    if (appliedNames.has(sf.name)) continue;
     const rawVal = fieldValues[sf.name];
     if (rawVal === undefined || rawVal === "") continue;
+    appliedNames.add(sf.name);
     fieldsToApply.push({
       name: sf.name,
       page: sf.page,
@@ -1511,5 +1560,74 @@ export async function populateMasterTscaFromFields(
     pageCount: masterDoc.getPageCount(),
     appliedFieldCount,
     preservedPages8to12,
+  };
+}
+
+let cachedPdfjsDocPromise: Promise<pdfjsLib.PDFDocumentProxy> | null = null;
+
+function getCachedBlankPdfjsDoc(
+  blankTemplateBytes: Uint8Array
+): Promise<pdfjsLib.PDFDocumentProxy> {
+  if (!cachedPdfjsDocPromise) {
+    const task = pdfjsLib.getDocument({
+      data: new Uint8Array(blankTemplateBytes),
+      useSystemFonts: true,
+    });
+    cachedPdfjsDocPromise = task.promise.catch((err) => {
+      cachedPdfjsDocPromise = null;
+      throw err;
+    });
+  }
+  return cachedPdfjsDocPromise;
+}
+
+/**
+ * Renders a 1-indexed page of the blank Form LHL234 PDF onto an HTML canvas
+ * at crisp HiDPI resolution, suppressing raw PDF widget annotations so live
+ * HTML form inputs can sit cleanly on top of the form layout.
+ */
+export async function renderBlankTscaPageToCanvas(
+  blankTemplateBytes: Uint8Array,
+  pageNumber: number,
+  canvas: HTMLCanvasElement,
+  scale = 1.5
+): Promise<{ width: number; height: number; cancel: () => void }> {
+  const doc = await getCachedBlankPdfjsDoc(blankTemplateBytes);
+  const page = await doc.getPage(pageNumber);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const viewport = page.getViewport({ scale });
+  const hiDpiViewport = page.getViewport({ scale: scale * dpr });
+
+  canvas.width = Math.floor(hiDpiViewport.width);
+  canvas.height = Math.floor(hiDpiViewport.height);
+  canvas.style.width = `${Math.floor(viewport.width)}px`;
+  canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Could not acquire 2D canvas context");
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const renderTask = page.render({
+    canvas,
+    canvasContext: ctx,
+    viewport: hiDpiViewport,
+    annotationMode: pdfjsLib.AnnotationMode.DISABLE,
+  });
+
+  await renderTask.promise;
+  return {
+    width: viewport.width,
+    height: viewport.height,
+    cancel: () => {
+      try {
+        renderTask.cancel();
+      } catch {
+        // ignore
+      }
+    },
   };
 }
