@@ -16,6 +16,24 @@ export function todayYmd(): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Formats an ISO date (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm...`) as `MM/DD/YYYY`.
+ * Returns `fallback` if empty/null, or the original string if already formatted.
+ */
+export function formatDateUs(
+  dateStr: string | null | undefined,
+  fallback = ""
+): string {
+  if (!dateStr || !dateStr.trim()) return fallback;
+  const trimmed = dateStr.trim();
+  const ymd = trimmed.length >= 10 ? trimmed.slice(0, 10) : trimmed;
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    return `${m[2]}/${m[3]}/${m[1]}`;
+  }
+  return trimmed;
+}
+
 export function daysUntil(dateStr: string | null | undefined): number | null {
   if (!dateStr || !dateStr.trim()) return null;
   const parts = dateStr.trim().split("-");

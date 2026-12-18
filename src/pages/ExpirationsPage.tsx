@@ -3,6 +3,7 @@ import { Mail, ExternalLink, ChevronRight } from "lucide-react";
 import { api } from "../api";
 import type { ProviderWithCredentials, SettingsMap } from "../types";
 import {
+  formatDateUs,
   formatProviderFullName,
   getCredentialSeverity,
   getPortalForCategory,
@@ -145,7 +146,7 @@ export function ExpirationsPage({
                         "—"}
                     </td>
                     <td className="py-3 px-4 text-xs font-medium text-slate-700">
-                      {item.credential.expiration_date || "—"}
+                      {formatDateUs(item.credential.expiration_date, "—")}
                     </td>
                     <td className="py-3 px-4">
                       <StatusBadge severity={item.severity} label={item.label} />
@@ -158,7 +159,7 @@ export function ExpirationsPage({
                               item.provider.email,
                               settings.coordinator_email || "",
                               `Renewal Needed: ${item.credential.label}`,
-                              `Hello ${item.provider.first_name},\n\nPlease send an updated copy of your ${item.credential.label} (current expiration: ${item.credential.expiration_date || "Missing"}).\n\nThank you,\n${settings.coordinator_name || "Credentialing Team"}`
+                              `Hello ${item.provider.first_name},\n\nPlease send an updated copy of your ${item.credential.label} (current expiration: ${formatDateUs(item.credential.expiration_date, "Missing")}).\n\nThank you,\n${settings.coordinator_name || "Credentialing Team"}`
                             );
                             onNotify(`Opened email draft for ${item.provider.last_name}`);
                           }}

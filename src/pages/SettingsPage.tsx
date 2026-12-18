@@ -14,6 +14,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { api } from "../api";
 import type { AppInfo, GithubReleaseInfo, SettingsMap } from "../types";
+import { formatDateUs } from "../utils/dates";
 
 interface SettingsPageProps {
   settings: SettingsMap;
@@ -34,6 +35,7 @@ export function SettingsPage({
   // Release checker state
   const [appVersion, setAppVersion] = useState<string>("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const [releaseInfo, setReleaseInfo] = useState<GithubReleaseInfo | null>(null);
   const [updateStatus, setUpdateStatus] = useState<
     "idle" | "up-to-date" | "available" | "error"
@@ -65,6 +67,19 @@ export function SettingsPage({
       setUpdateError(String(err));
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!releaseInfo) return;
+    setInstallingUpdate(true);
+    setUpdateError("");
+    try {
+      await api.installPortableUpdate(releaseInfo.download_url);
+    } catch (err) {
+      setUpdateStatus("error");
+      setUpdateError(String(err));
+      setInstallingUpdate(false);
     }
   };
 
@@ -296,16 +311,24 @@ export function SettingsPage({
               <>
                 <button
                   type="button"
-                  onClick={() => openExternal(releaseInfo.download_url)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 cursor-pointer"
+                  onClick={handleInstallUpdate}
+                  disabled={installingUpdate}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Download v{releaseInfo.latest_version}
+                  {installingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {installingUpdate
+                    ? "Downloading & Replacing..."
+                    : `Install v${releaseInfo.latest_version} & Restart`}
                 </button>
                 <button
                   type="button"
                   onClick={() => openExternal(releaseInfo.release_url)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 cursor-pointer"
+                  disabled={installingUpdate}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Release Page
@@ -315,7 +338,7 @@ export function SettingsPage({
             <button
               type="button"
               onClick={handleCheckForUpdates}
-              disabled={checkingUpdate}
+              disabled={checkingUpdate || installingUpdate}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               {checkingUpdate ? (
@@ -342,13 +365,13 @@ export function SettingsPage({
           <div className="text-xs bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-1 text-blue-900">
             <div className="font-semibold">
               New version available: {releaseInfo.release_name || `v${releaseInfo.latest_version}`}
-              {releaseInfo.published_at ? ` (${releaseInfo.published_at.slice(0, 10)})` : ""}
+              {releaseInfo.published_at ? ` (${formatDateUs(releaseInfo.published_at)})` : ""}
             </div>
             {releaseInfo.release_notes && (
               <p className="text-blue-800 whitespace-pre-wrap">{releaseInfo.release_notes}</p>
             )}
             <p className="text-[11px] text-blue-700 pt-1">
-              Download the new <code className="font-mono">CredTrack.exe</code> and replace your existing executable to update.
+              Clicking <strong>Install &amp; Restart</strong> automatically downloads the new <code className="font-mono">CredTrack.exe</code>, replaces the current executable, and restarts the app.
             </p>
           </div>
         )}

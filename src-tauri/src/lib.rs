@@ -8,6 +8,14 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 0. Clean up leftover CredTrack.exe.old from a prior self-update
+    if let Ok(exe) = std::env::current_exe() {
+        let old_exe = exe.with_extension("exe.old");
+        if old_exe.exists() {
+            let _ = std::fs::remove_file(&old_exe);
+        }
+    }
+
     // 1. Resolve portable root_dir relative to CredTrack.exe (or ./dev_workspace in dev)
     let root_dir = db::resolve_root_dir().expect("Failed to resolve CredTrack root directory");
 
@@ -96,6 +104,7 @@ pub fn run() {
             commands::delete_archived_document,
             commands::delete_archived_file,
             commands::check_github_release,
+            commands::install_portable_update,
         ])
         .run(tauri::generate_context!())
         .expect("Error while running CredTrack application");

@@ -23,7 +23,7 @@ import type {
   SettingsMap,
   TscaData,
 } from "../types";
-import { formatProviderFullName, todayYmd } from "./dates";
+import { formatDateUs, formatProviderFullName, todayYmd } from "./dates";
 
 /**
  * Standard [[Placeholder]] Dictionary passed to every .docx template.
@@ -75,18 +75,18 @@ export function buildPlaceholderDictionary(
 
     // Credentials (Auto-flattened)
     tmb_license_number: tmb?.license_number || "",
-    tmb_license_exp: tmb?.expiration_date || "",
+    tmb_license_exp: formatDateUs(tmb?.expiration_date),
     bon_license_number: bon?.license_number || "",
-    bon_license_exp: bon?.expiration_date || "",
+    bon_license_exp: formatDateUs(bon?.expiration_date),
     dea_number: dea?.license_number || "",
-    dea_exp: dea?.expiration_date || "",
+    dea_exp: formatDateUs(dea?.expiration_date),
     board_cert_number: board?.license_number || "",
-    board_cert_exp: board?.expiration_date || "",
-    acls_exp: acls?.expiration_date || "",
-    bls_exp: bls?.expiration_date || "",
+    board_cert_exp: formatDateUs(board?.expiration_date),
+    acls_exp: formatDateUs(acls?.expiration_date),
+    bls_exp: formatDateUs(bls?.expiration_date),
     malpractice_carrier: mal?.issuing_body || tsca.malpractice_carrier || "",
     malpractice_limits: mal?.coverage_limits || "",
-    malpractice_exp: mal?.expiration_date || "",
+    malpractice_exp: formatDateUs(mal?.expiration_date),
 
     // Facility & Signers
     facility_name: settings.facility_name || "",
@@ -98,8 +98,8 @@ export function buildPlaceholderDictionary(
       cycleType === "INITIAL"
         ? "Initial Appointment"
         : "3-Year Recredentialing",
-    today_date: todayYmd(),
-    reappointment_due_date: provider.next_reappointment_due || "",
+    today_date: formatDateUs(todayYmd()),
+    reappointment_due_date: formatDateUs(provider.next_reappointment_due),
 
     // Flattened TSCA fields
     ...flattenedTsca,
@@ -108,7 +108,7 @@ export function buildPlaceholderDictionary(
     requested_attachments: requestedAttachments.map((a) => ({
       label: a.label,
       status_note: a.status_note,
-      expiration_date: a.expiration_date || "N/A",
+      expiration_date: formatDateUs(a.expiration_date, "N/A"),
     })),
   };
 }

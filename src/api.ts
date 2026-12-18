@@ -200,6 +200,8 @@ export const api = {
   deleteArchivedFile: (providerId: number, relativePath: string) =>
     invoke<void>("delete_archived_file", { providerId, relativePath }),
   checkGithubRelease: () => invoke<GithubReleaseInfo>("check_github_release"),
+  installPortableUpdate: (downloadUrl: string) =>
+    invoke<void>("install_portable_update", { downloadUrl }),
 
   // Native dialogs
   pickFile: async (

@@ -2305,3 +2305,91 @@ pub async fn check_github_release() -> Result<GithubReleaseInfo, String> {
         download_url,
     })
 }
+
+/// Downloads the new portable `CredTrack.exe` from GitHub Releases, swaps it
+/// atomically in place next to the running executable (Windows allows renaming
+/// a running `.exe`), launches the new version, and exits the old process.
+#[tauri::command]
+pub async fn install_portable_update(
+    app: tauri::AppHandle,
+    download_url: String,
+) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Err(
+            "Auto-replacing CredTrack.exe is only available in the built portable .exe (not in dev mode)."
+                .to_string(),
+        );
+    }
+
+    let trimmed = download_url.trim();
+    let allowed = trimmed.starts_with("https://github.com/vpwash/credential-md/")
+        || trimmed.starts_with("https://objects.githubusercontent.com/");
+    if !allowed {
+        return Err("Refusing to download update from an untrusted URL.".to_string());
+    }
+    if !trimmed.to_lowercase().ends_with(".exe") {
+        return Err(
+            "No portable .exe asset was found on this GitHub release. Open the Release Page to download manually."
+                .to_string(),
+        );
+    }
+
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("Failed locating current executable: {}", e))?;
+    let new_exe = current_exe.with_extension("exe.new");
+    let old_exe = current_exe.with_extension("exe.old");
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(180))
+        .user_agent("CredTrack-Portable-Updater")
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+
+    let resp = client
+        .get(trimmed)
+        .send()
+        .await
+        .map_err(|e| format!("Failed downloading update: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Download failed with HTTP status {}", resp.status()));
+    }
+
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed reading downloaded bytes: {}", e))?;
+
+    // Verify valid Windows PE executable header ("MZ") before touching current_exe
+    if bytes.len() < 100_000 || &bytes[0..2] != b"MZ" {
+        return Err("Downloaded file is not a valid Windows executable.".to_string());
+    }
+
+    fs::write(&new_exe, &bytes)
+        .map_err(|e| format!("Failed writing temporary update file: {}", e))?;
+
+    if old_exe.exists() {
+        let _ = fs::remove_file(&old_exe);
+    }
+
+    // Rename running CredTrack.exe -> CredTrack.exe.old, then move new -> CredTrack.exe
+    if let Err(e) = fs::rename(&current_exe, &old_exe) {
+        let _ = fs::remove_file(&new_exe);
+        return Err(format!("Failed preparing executable swap: {}", e));
+    }
+
+    if let Err(e) = fs::rename(&new_exe, &current_exe) {
+        // Roll back so the user is never left without CredTrack.exe
+        let _ = fs::rename(&old_exe, &current_exe);
+        let _ = fs::remove_file(&new_exe);
+        return Err(format!("Failed installing new executable: {}", e));
+    }
+
+    // Relaunch the updated CredTrack.exe and exit the old process
+    std::process::Command::new(&current_exe)
+        .spawn()
+        .map_err(|e| format!("Updated successfully, but failed to relaunch: {}", e))?;
+
+    app.exit(0);
+    Ok(())
+}

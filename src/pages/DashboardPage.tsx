@@ -16,6 +16,7 @@ import type {
   SettingsMap,
 } from "../types";
 import {
+  formatDateUs,
   formatProviderFullName,
   getCredentialSeverity,
   getPortalForCategory,
@@ -138,7 +139,7 @@ export function DashboardPage({
         settings.facility_name || "Credentialing"
       }`;
       const statusDetail = row.credential.expiration_date
-        ? `expiring on ${row.credential.expiration_date}`
+        ? `expiring on ${formatDateUs(row.credential.expiration_date)}`
         : `currently missing from your credentialing file`;
       const body = `Hello ${row.provider.first_name},\n\nOur credentialing records indicate that your ${
         row.credential.label
@@ -309,7 +310,7 @@ export function DashboardPage({
                       {row.credential.license_number || "—"}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600">
-                      {row.credential.expiration_date || "Not set"}
+                      {formatDateUs(row.credential.expiration_date, "Not set")}
                     </td>
                     <td className="py-3 px-4">
                       <StatusBadge

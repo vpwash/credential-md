@@ -2,7 +2,11 @@ import { useMemo, useState } from "react";
 import { ChevronRight, FolderOpen, Trash2, Loader2 } from "lucide-react";
 import { api } from "../api";
 import type { Provider, ProviderWithCredentials, SettingsMap } from "../types";
-import { formatProviderFullName, getCredentialSeverity } from "../utils/dates";
+import {
+  formatDateUs,
+  formatProviderFullName,
+  getCredentialSeverity,
+} from "../utils/dates";
 import { StatusBadge } from "../components/StatusBadge";
 
 interface ProvidersPageProps {
@@ -177,7 +181,7 @@ export function ProvidersPage({
                         {provider.npi || "—"}
                       </td>
                       <td className="py-3.5 px-4 text-xs font-medium text-slate-700">
-                        {provider.next_reappointment_due || "Not set"}
+                        {formatDateUs(provider.next_reappointment_due, "Not set")}
                       </td>
                       <td className="py-3.5 px-4">
                         {red > 0 ? (

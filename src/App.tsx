@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, X } from "lucide-react";
+import { Download, ExternalLink, Loader2, X } from "lucide-react";
 import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { api } from "./api";
 import type {
@@ -38,6 +38,7 @@ export function App() {
   const [bannerRelease, setBannerRelease] = useState<GithubReleaseInfo | null>(
     null
   );
+  const [installingBannerUpdate, setInstallingBannerUpdate] = useState(false);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -194,11 +195,28 @@ export function App() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openExternal(bannerRelease.download_url)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
+                  disabled={installingBannerUpdate}
+                  onClick={async () => {
+                    setInstallingBannerUpdate(true);
+                    try {
+                      await api.installPortableUpdate(
+                        bannerRelease.download_url
+                      );
+                    } catch (err) {
+                      setInstallingBannerUpdate(false);
+                      notify(`Update failed: ${String(err)}`);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Download Update
+                  {installingBannerUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {installingBannerUpdate
+                    ? "Updating..."
+                    : "Update & Restart"}
                 </button>
                 <button
                   type="button"

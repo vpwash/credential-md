@@ -37,6 +37,7 @@ import type {
 import {
   CREDENTIAL_CATEGORIES,
   PSV_PORTALS,
+  formatDateUs,
   formatProviderFullName,
   getCredentialSeverity,
   getPortalForCategory,
@@ -935,7 +936,7 @@ export function ProviderDetailPage({
                 <span>
                   Next Reappointment:{" "}
                   <strong className="text-slate-700">
-                    {provider.next_reappointment_due || "Not set"}
+                    {formatDateUs(provider.next_reappointment_due, "Not set")}
                   </strong>
                 </span>
                 <span className="font-mono text-[11px] text-slate-400">
@@ -1090,7 +1091,7 @@ export function ProviderDetailPage({
                     {provider.tsca_master_updated_at && (
                       <span>
                         Updated:{" "}
-                        <strong>{provider.tsca_master_updated_at.slice(0, 10)}</strong>
+                        <strong>{formatDateUs(provider.tsca_master_updated_at)}</strong>
                       </span>
                     )}
                   </div>
@@ -1246,7 +1247,7 @@ export function ProviderDetailPage({
                         {cred.license_number || "—"}
                       </td>
                       <td className="py-3 px-4 text-xs font-medium text-slate-700">
-                        {cred.expiration_date || "—"}
+                        {formatDateUs(cred.expiration_date, "—")}
                       </td>
                       <td className="py-3 px-4">
                         <StatusBadge severity={sev.severity} label={sev.label} />
@@ -1771,7 +1772,7 @@ export function ProviderDetailPage({
                   {psv_logs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4 text-xs font-medium text-slate-700">
-                        {log.verified_date}
+                        {formatDateUs(log.verified_date)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-800">
                         {log.source_name}
@@ -1871,7 +1872,7 @@ export function ProviderDetailPage({
                   {archivedCreds.map((c) => (
                     <tr key={c.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4 text-xs font-semibold text-slate-700">
-                        {c.issue_date || c.updated_at.slice(0, 10)}
+                        {formatDateUs(c.issue_date || c.updated_at)}
                       </td>
                       <td className="py-3 px-4 font-medium text-slate-800">
                         {c.label}
@@ -1882,7 +1883,7 @@ export function ProviderDetailPage({
                         </span>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-500">
-                        {c.expiration_date || "—"}
+                        {formatDateUs(c.expiration_date, "—")}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-500 max-w-xs truncate">
                         {c.notes || "—"}

@@ -23,7 +23,12 @@ import type {
   SigningCycle,
   TemplateRecord,
 } from "../types";
-import { daysUntil, formatProviderFullName, todayYmd } from "../utils/dates";
+import {
+  daysUntil,
+  formatDateUs,
+  formatProviderFullName,
+  todayYmd,
+} from "../utils/dates";
 import {
   buildPlaceholderDictionary,
   generateRequiredUploadsCoverDocx,
@@ -67,17 +72,17 @@ export function GeneratePacketModal({
           status_note = "Missing";
           autoChecked = c.is_required_for_packet;
         } else if (d !== null && d < 0) {
-          status_note = `Expired (${c.expiration_date})`;
+          status_note = `Expired (${formatDateUs(c.expiration_date)})`;
           autoChecked = c.is_required_for_packet;
         } else if (d !== null && d <= 120) {
-          status_note = `Expiring in ${d} days (${c.expiration_date})`;
+          status_note = `Expiring in ${d} days (${formatDateUs(c.expiration_date)})`;
           autoChecked = c.is_required_for_packet;
         } else if (!c.file_path) {
           status_note = "Missing PDF copy";
           autoChecked = c.is_required_for_packet;
         } else {
           status_note = c.expiration_date
-            ? `Current (Exp ${c.expiration_date})`
+            ? `Current (Exp ${formatDateUs(c.expiration_date)})`
             : "On File";
         }
         return {
@@ -85,7 +90,7 @@ export function GeneratePacketModal({
           category: c.category,
           label: c.label,
           status_note,
-          expiration_date: c.expiration_date || "",
+          expiration_date: formatDateUs(c.expiration_date),
           autoChecked,
         };
       });
