@@ -1,6 +1,6 @@
 [package]
 name = "credtrack"
-version = "1.4.1"
+version = "1.4.2"
 description = "Portable medical provider credentialing filing system, expiration tracker, PSV logger, and BoldSign .docx packet generator"
 authors = ["CredTrack"]
 edition = "2021"

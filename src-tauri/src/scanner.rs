@@ -160,25 +160,36 @@ function Set-WiaProp($props, [string]$id, $val) {{
         $p = $props.Item($id)
         if ($null -ne $p -and -not $p.IsReadOnly) {{
             $p.Value = $val
+            return $true
+        }}
+    }} catch {{}}
+    return $false
+}}
+
+function Set-WiaFullExtent($props, [string]$id, [int]$target) {{
+    try {{
+        $p = $props.Item($id)
+        if ($null -eq $p -or $p.IsReadOnly) {{ return }}
+        $max = 0
+        try {{ $max = [int]$p.SubTypeMax }} catch {{ $max = 0 }}
+        $val = $target
+        if ($max -gt 0 -and $val -gt $max) {{ $val = $max }}
+        try {{
+            $p.Value = $val
+        }} catch {{
+            if ($max -gt 0) {{
+                try {{ $p.Value = $max }} catch {{}}
+            }}
         }}
     }} catch {{}}
 }}
 
-function Clamp-WiaExtent($props, [string]$id, [int]$target) {{
+function Transfer-WiaImage($scanItem) {{
     try {{
-        $p = $props.Item($id)
-        if ($null -eq $p -or $p.IsReadOnly) {{ return }}
-        $val = $target
-        try {{
-            $max = [int]$p.SubTypeMax
-            if ($max -gt 0 -and $val -gt $max) {{ $val = $max }}
-        }} catch {{}}
-        try {{
-            $min = [int]$p.SubTypeMin
-            if ($min -gt 0 -and $val -lt $min) {{ $val = $min }}
-        }} catch {{}}
-        $p.Value = $val
-    }} catch {{}}
+        return $scanItem.Transfer()
+    }} catch {{
+        return $scanItem.Transfer("{{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}}")
+    }}
 }}
 
 $dm = New-Object -ComObject WIA.DeviceManager
@@ -195,19 +206,34 @@ if ($null -eq $devInfo) {{ throw "No WIA scanner detected. Make sure your scanne
 
 $device = $devInfo.Connect()
 
-# Select ADF Feeder (1) or Flatbed (2) and US Letter page size (0)
-if ($useFeeder) {{
-    Set-WiaProp $device.Properties "3088" 1
-}} else {{
-    Set-WiaProp $device.Properties "3088" 2
+# Select the matching WIA 2.0 child item (Feeder vs Flatbed) if the driver exposes separate items
+$item = $null
+for ($i = 1; $i -le $device.Items.Count; $i++) {{
+    $cand = $device.Items.Item($i)
+    $iname = ""
+    try {{ $iname = [string]$cand.Properties("4098").Value }} catch {{}}
+    if ($useFeeder -and $iname -match "Feeder|ADF|Auto") {{
+        $item = $cand
+        break
+    }}
+    if (-not $useFeeder -and $iname -match "Flatbed|Platen") {{
+        $item = $cand
+        break
+    }}
 }}
-Set-WiaProp $device.Properties "3096" 0
+if ($null -eq $item) {{
+    $item = $device.Items.Item(1)
+    # WIA 1.0 single-item driver: set Document Handling Select on device (1=Feeder, 2=Flatbed)
+    if ($useFeeder) {{
+        Set-WiaProp $device.Properties "3088" 1 | Out-Null
+    }} else {{
+        Set-WiaProp $device.Properties "3088" 2 | Out-Null
+    }}
+}}
 
-$item = $device.Items.Item(1)
-
-# Set DPI first, then read actual snapped DPI before calculating full 8.5" x 11" pixel extent
-Set-WiaProp $item.Properties "6147" $dpi
-Set-WiaProp $item.Properties "6148" $dpi
+# Set DPI first, then read back actual snapped DPI before setting full 8.5" x 11" pixel extent
+Set-WiaProp $item.Properties "6147" $dpi | Out-Null
+Set-WiaProp $item.Properties "6148" $dpi | Out-Null
 
 $actualDpiX = $dpi
 $actualDpiY = $dpi
@@ -216,28 +242,25 @@ try {{ $actualDpiY = [int]$item.Properties("6148").Value }} catch {{}}
 if ($actualDpiX -le 0) {{ $actualDpiX = $dpi }}
 if ($actualDpiY -le 0) {{ $actualDpiY = $dpi }}
 
-# Full US Letter (8.5" x 11") starting at top-left (0, 0)
-Set-WiaProp $item.Properties "6149" 0
-Set-WiaProp $item.Properties "6150" 0
+# Full US Letter (8.5" x 11") starting at (0, 0)
+Set-WiaProp $item.Properties "6149" 0 | Out-Null
+Set-WiaProp $item.Properties "6150" 0 | Out-Null
 $fullWidthPx = [int][Math]::Round(8.5 * $actualDpiX)
 $fullHeightPx = [int][Math]::Round(11.0 * $actualDpiY)
-Clamp-WiaExtent $item.Properties "6151" $fullWidthPx
-Clamp-WiaExtent $item.Properties "6152" $fullHeightPx
-
-$ip = New-Object -ComObject WIA.ImageProcess
-$ip.Filters.Add($ip.FilterInfos.Item("Convert").FilterID)
-$ip.Filters.Item(1).Properties.Item("FormatID").Value = "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}"
+Set-WiaFullExtent $item.Properties "6151" $fullWidthPx
+Set-WiaFullExtent $item.Properties "6152" $fullHeightPx
 
 $pageIdx = 0
 if ($useFeeder) {{
     while ($true) {{
         try {{
-            $img = $item.Transfer("{{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}}")
+            $img = Transfer-WiaImage $item
             if ($null -eq $img) {{ break }}
-            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
             $pageIdx++
-            $dest = Join-Path $outDir ("page_{{0:D4}}.png" -f $pageIdx)
-            $png.SaveFile($dest)
+            $ext = $img.FileExtension
+            if ([string]::IsNullOrEmpty($ext)) {{ $ext = "bmp" }}
+            $dest = Join-Path $outDir ("page_{{0:D4}}.$ext" -f $pageIdx)
+            $img.SaveFile($dest)
         }} catch {{
             if ($pageIdx -eq 0) {{ throw $_ }}
             break
@@ -245,22 +268,24 @@ if ($useFeeder) {{
     }}
 }} else {{
     try {{
-        $img = $item.Transfer("{{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}}")
+        $img = Transfer-WiaImage $item
         if ($null -ne $img) {{
-            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
             $pageIdx = 1
-            $dest = Join-Path $outDir "page_0001.png"
-            $png.SaveFile($dest)
+            $ext = $img.FileExtension
+            if ([string]::IsNullOrEmpty($ext)) {{ $ext = "bmp" }}
+            $dest = Join-Path $outDir "page_0001.$ext"
+            $img.SaveFile($dest)
         }}
     }} catch {{
         # Fallback to native WIA dialog if direct flatbed transfer is unsupported by this driver
         $dlg = New-Object -ComObject WIA.CommonDialog
         $img = $dlg.ShowAcquireImage(1, 0, 0, "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}", $false, $true, $false)
         if ($null -ne $img) {{
-            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
             $pageIdx = 1
-            $dest = Join-Path $outDir "page_0001.png"
-            $png.SaveFile($dest)
+            $ext = $img.FileExtension
+            if ([string]::IsNullOrEmpty($ext)) {{ $ext = "png" }}
+            $dest = Join-Path $outDir "page_0001.$ext"
+            $img.SaveFile($dest)
         }}
     }}
 }}
