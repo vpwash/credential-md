@@ -133,9 +133,9 @@ if ($out.Count -eq 0) { Write-Output "[]" } else { $out | ConvertTo-Json -Compre
     Ok(devices)
 }
 
-/// Scans one or more pages from a WIA scanner and returns each page as PNG bytes.
-/// - `use_feeder = false`: opens the native Windows WIA scanner dialog (or scans flatbed) for 1 page.
-/// - `use_feeder = true`: scans all pages from the ADF document feeder until the feeder is empty.
+/// Scans one or more full US Letter (8.5" x 11") pages from a WIA scanner and returns each page as PNG bytes.
+/// - `use_feeder = false`: scans 1 full page from the flatbed (falling back to the Windows WIA dialog if needed).
+/// - `use_feeder = true`: scans all full pages from the ADF document feeder until empty.
 pub fn scan_wia_pages(
     device_id: Option<String>,
     use_feeder: bool,
@@ -145,14 +145,42 @@ pub fn scan_wia_pages(
     let temp_dir_str = temp_dir.to_string_lossy().replace('\'', "''");
     let dev_id_escaped = device_id.unwrap_or_default().replace('\'', "''");
     let clamped_dpi = dpi.clamp(100, 600);
+    let feeder_flag = if use_feeder { "$true" } else { "$false" };
 
-    let script = if use_feeder {
-        format!(
-            r#"
+    let script = format!(
+        r#"
 $ErrorActionPreference = 'Stop'
 $outDir = '{out_dir}'
 $targetId = '{dev_id}'
 $dpi = {dpi}
+$useFeeder = {use_feeder}
+
+function Set-WiaProp($props, [string]$id, $val) {{
+    try {{
+        $p = $props.Item($id)
+        if ($null -ne $p -and -not $p.IsReadOnly) {{
+            $p.Value = $val
+        }}
+    }} catch {{}}
+}}
+
+function Clamp-WiaExtent($props, [string]$id, [int]$target) {{
+    try {{
+        $p = $props.Item($id)
+        if ($null -eq $p -or $p.IsReadOnly) {{ return }}
+        $val = $target
+        try {{
+            $max = [int]$p.SubTypeMax
+            if ($max -gt 0 -and $val -gt $max) {{ $val = $max }}
+        }} catch {{}}
+        try {{
+            $min = [int]$p.SubTypeMin
+            if ($min -gt 0 -and $val -lt $min) {{ $val = $min }}
+        }} catch {{}}
+        $p.Value = $val
+    }} catch {{}}
+}}
+
 $dm = New-Object -ComObject WIA.DeviceManager
 $devInfo = $null
 foreach ($info in $dm.DeviceInfos) {{
@@ -164,59 +192,85 @@ foreach ($info in $dm.DeviceInfos) {{
     }}
 }}
 if ($null -eq $devInfo) {{ throw "No WIA scanner detected. Make sure your scanner is powered on and connected." }}
+
 $device = $devInfo.Connect()
-try {{ $device.Properties("3088").Value = 1 }} catch {{}}
+
+# Select ADF Feeder (1) or Flatbed (2) and US Letter page size (0)
+if ($useFeeder) {{
+    Set-WiaProp $device.Properties "3088" 1
+}} else {{
+    Set-WiaProp $device.Properties "3088" 2
+}}
+Set-WiaProp $device.Properties "3096" 0
+
 $item = $device.Items.Item(1)
-try {{ $item.Properties("6147").Value = $dpi }} catch {{}}
-try {{ $item.Properties("6148").Value = $dpi }} catch {{}}
+
+# Set DPI first, then read actual snapped DPI before calculating full 8.5" x 11" pixel extent
+Set-WiaProp $item.Properties "6147" $dpi
+Set-WiaProp $item.Properties "6148" $dpi
+
+$actualDpiX = $dpi
+$actualDpiY = $dpi
+try {{ $actualDpiX = [int]$item.Properties("6147").Value }} catch {{}}
+try {{ $actualDpiY = [int]$item.Properties("6148").Value }} catch {{}}
+if ($actualDpiX -le 0) {{ $actualDpiX = $dpi }}
+if ($actualDpiY -le 0) {{ $actualDpiY = $dpi }}
+
+# Full US Letter (8.5" x 11") starting at top-left (0, 0)
+Set-WiaProp $item.Properties "6149" 0
+Set-WiaProp $item.Properties "6150" 0
+$fullWidthPx = [int][Math]::Round(8.5 * $actualDpiX)
+$fullHeightPx = [int][Math]::Round(11.0 * $actualDpiY)
+Clamp-WiaExtent $item.Properties "6151" $fullWidthPx
+Clamp-WiaExtent $item.Properties "6152" $fullHeightPx
 
 $ip = New-Object -ComObject WIA.ImageProcess
 $ip.Filters.Add($ip.FilterInfos.Item("Convert").FilterID)
 $ip.Filters.Item(1).Properties.Item("FormatID").Value = "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}"
 
 $pageIdx = 0
-while ($true) {{
+if ($useFeeder) {{
+    while ($true) {{
+        try {{
+            $img = $item.Transfer("{{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}}")
+            if ($null -eq $img) {{ break }}
+            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
+            $pageIdx++
+            $dest = Join-Path $outDir ("page_{{0:D4}}.png" -f $pageIdx)
+            $png.SaveFile($dest)
+        }} catch {{
+            if ($pageIdx -eq 0) {{ throw $_ }}
+            break
+        }}
+    }}
+}} else {{
     try {{
         $img = $item.Transfer("{{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}}")
-        if ($null -eq $img) {{ break }}
-        $png = $ip.Apply($img)
-        $pageIdx++
-        $dest = Join-Path $outDir ("page_{{0:D4}}.png" -f $pageIdx)
-        $png.SaveFile($dest)
+        if ($null -ne $img) {{
+            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
+            $pageIdx = 1
+            $dest = Join-Path $outDir "page_0001.png"
+            $png.SaveFile($dest)
+        }}
     }} catch {{
-        if ($pageIdx -eq 0) {{ throw $_ }}
-        break
+        # Fallback to native WIA dialog if direct flatbed transfer is unsupported by this driver
+        $dlg = New-Object -ComObject WIA.CommonDialog
+        $img = $dlg.ShowAcquireImage(1, 0, 0, "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}", $false, $true, $false)
+        if ($null -ne $img) {{
+            try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
+            $pageIdx = 1
+            $dest = Join-Path $outDir "page_0001.png"
+            $png.SaveFile($dest)
+        }}
     }}
 }}
 Write-Output $pageIdx
 "#,
-            out_dir = temp_dir_str,
-            dev_id = dev_id_escaped,
-            dpi = clamped_dpi
-        )
-    } else {
-        format!(
-            r#"
-$ErrorActionPreference = 'Stop'
-$outDir = '{out_dir}'
-$dlg = New-Object -ComObject WIA.CommonDialog
-# 1 = ScannerDeviceType, 0 = UnspecifiedIntent, 0 = MaximizeQuality, PNG FormatID
-$img = $dlg.ShowAcquireImage(1, 0, 0, "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}", $false, $true, $false)
-if ($null -eq $img) {{
-    Write-Output "0"
-    exit 0
-}}
-$ip = New-Object -ComObject WIA.ImageProcess
-$ip.Filters.Add($ip.FilterInfos.Item("Convert").FilterID)
-$ip.Filters.Item(1).Properties.Item("FormatID").Value = "{{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}}"
-try {{ $png = $ip.Apply($img) }} catch {{ $png = $img }}
-$dest = Join-Path $outDir "page_0001.png"
-$png.SaveFile($dest)
-Write-Output "1"
-"#,
-            out_dir = temp_dir_str
-        )
-    };
+        out_dir = temp_dir_str,
+        dev_id = dev_id_escaped,
+        dpi = clamped_dpi,
+        use_feeder = feeder_flag
+    );
 
     let run_res = run_powershell(&script);
     let mut pages = Vec::new();
