@@ -22,6 +22,25 @@ export interface GithubReleaseInfo {
   download_url: string;
 }
 
+export interface WiaScannerDevice {
+  id: string;
+  name: string;
+}
+
+export interface OcrWordBox {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface OcrPageResult {
+  image_width: number;
+  image_height: number;
+  words: OcrWordBox[];
+}
+
 export interface Provider {
   id: number;
   provider_type: ProviderType;

@@ -11,7 +11,7 @@ import {
 } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import type { TscaData } from "../types";
+import type { OcrPageResult, TscaData } from "../types";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -1185,6 +1185,229 @@ export async function extractTscaDataFromPdf(
         );
       });
 
+      if (markInside && !ocrExtractedMap.has(w.name)) {
+        ocrExtractedMap.set(w.name, {
+          name: w.name,
+          page: pageIdx + 1,
+          kind: "checkbox",
+          value: "true",
+          confidence: "ocr",
+        });
+      }
+    }
+  }
+
+  const extractedFields = Array.from(ocrExtractedMap.values()).sort(
+    (a, b) => a.page - b.page || a.name.localeCompare(b.name)
+  );
+
+  return {
+    sourceMode: ocrWordCount > 0 ? "ocr" : "empty",
+    uploadedPageCount,
+    hasPages8to12,
+    extractedFields,
+    ocrWordCount,
+    profileHints: deriveProfileHints(extractedFields),
+  };
+}
+
+/**
+ * Pulls data from freshly scanned TSCA PNG pages by running local offline Windows OCR
+ * ONLY on pages 1–7 & 13–20 (skipping pages 8–12 completely for speed), then mapping
+ * the positioned OCR words onto the blank `lhl234.pdf` fields using the exact same
+ * horizontal + vertical anchor alignment and static-label filtering.
+ */
+export async function extractTscaDataFromScannedPages(
+  pngPages: Uint8Array[],
+  blankTemplateBytes: Uint8Array,
+  ocrPageFn: (pngBytes: Uint8Array) => Promise<OcrPageResult>,
+  onProgress?: (completed: number, total: number) => void
+): Promise<TscaExtractionResult> {
+  const templateDoc = await PDFDocument.load(blankTemplateBytes, {
+    ignoreEncryption: true,
+  });
+
+  const uploadedPageCount = pngPages.length;
+  const hasPages8to12 = uploadedPageCount >= 12;
+  const maxPages = Math.min(templateDoc.getPageCount(), uploadedPageCount);
+
+  const targetPageIndices: number[] = [];
+  for (let i = 0; i < maxPages; i++) {
+    if (i >= 7 && i <= 11) continue; // Skip pages 8–12 completely — NO OCR
+    targetPageIndices.push(i);
+  }
+
+  const templateWidgets = collectTemplateWidgets(templateDoc);
+  const templateTextMap = await extractPositionedTextByPage(
+    blankTemplateBytes,
+    targetPageIndices
+  );
+
+  // Run local Windows OCR only on pages 1–7 & 13–20
+  const uploadedTextMap = new Map<
+    number,
+    { width: number; height: number; items: PdfTextBox[] }
+  >();
+  let completed = 0;
+  for (const idx of targetPageIndices) {
+    const res = await ocrPageFn(pngPages[idx]);
+    completed++;
+    onProgress?.(completed, targetPageIndices.length);
+
+    const imgW = res.image_width || 1;
+    const imgH = res.image_height || 1;
+    // Convert top-left pixel coordinates to bottom-left PDF coordinate convention
+    const items: PdfTextBox[] = res.words.map((w) => ({
+      str: w.text,
+      x: w.x,
+      y: imgH - (w.y + w.height),
+      width: w.width,
+      height: w.height,
+    }));
+    uploadedTextMap.set(idx, { width: imgW, height: imgH, items });
+  }
+
+  let ocrWordCount = 0;
+  const widgetsByPage = new Map<number, WidgetRect[]>();
+  for (const w of templateWidgets) {
+    const list = widgetsByPage.get(w.pageIndex) || [];
+    list.push(w);
+    widgetsByPage.set(w.pageIndex, list);
+  }
+
+  const staticLabels = buildGlobalStaticLabels(templateTextMap);
+  const ocrExtractedMap = new Map<string, ExtractedTscaField>();
+
+  for (const pageIdx of targetPageIndices) {
+    const upPage = uploadedTextMap.get(pageIdx);
+    const tplPage = templateTextMap.get(pageIdx);
+    if (!upPage || !tplPage) continue;
+
+    ocrWordCount += upPage.items.length;
+
+    const sy = tplPage.height / (upPage.height || tplPage.height);
+    const xform = buildHorizontalTransform(
+      tplPage.items,
+      upPage.items,
+      tplPage.width,
+      upPage.width
+    );
+    const anchors = buildVerticalAnchors(
+      tplPage.items,
+      upPage.items,
+      tplPage.height,
+      upPage.height
+    );
+
+    const pageWidgets = widgetsByPage.get(pageIdx) || [];
+    const textWidgets = pageWidgets.filter((w) => w.kind === "text");
+    const checkboxWidgets = pageWidgets.filter((w) => w.kind === "checkbox");
+
+    const mappedDataItems: PdfTextBox[] = [];
+    const mappedCheckMarks: PdfTextBox[] = [];
+
+    for (const rawItem of upPage.items) {
+      const stripped = stripInlineLabelPrefix(rawItem);
+      if (!stripped) continue;
+      const trimmed = stripped.str.trim();
+      if (!trimmed) continue;
+
+      const mappedX = xform.mapX(stripped.x);
+      const mappedW = stripped.width * xform.scaleX;
+      const mappedH = stripped.height * sy;
+      const rawCenterY = stripped.y + stripped.height * 0.4;
+      const mappedCenterY = mapUploadedYToTemplate(rawCenterY, anchors, sy);
+
+      const mappedBox: PdfTextBox = {
+        str: trimmed,
+        x: mappedX,
+        y: mappedCenterY - mappedH * 0.4,
+        width: mappedW,
+        height: mappedH,
+      };
+
+      if (/^[xX✓✔☑☒]$/.test(trimmed)) {
+        mappedCheckMarks.push(mappedBox);
+        continue;
+      }
+      if (isGlobalStaticLabel(trimmed, staticLabels)) {
+        continue;
+      }
+      mappedDataItems.push(mappedBox);
+    }
+
+    const itemsByWidget = new Map<string, PdfTextBox[]>();
+    for (const it of mappedDataItems) {
+      const anchorX = it.x + Math.min(8, it.width / 2);
+      const centerY = it.y + it.height * 0.4;
+
+      let bestWidget: WidgetRect | null = null;
+      let bestScore = Infinity;
+
+      for (const w of textWidgets) {
+        if (anchorX < w.x - 6 || anchorX > w.x + w.width + 6) continue;
+        if (centerY < w.y - 7 || centerY > w.y + w.height + 7) continue;
+
+        const wMidY = w.y + w.height / 2;
+        const dy = Math.abs(centerY - wMidY);
+        const dxPenalty =
+          anchorX < w.x
+            ? w.x - anchorX
+            : anchorX > w.x + w.width
+            ? anchorX - (w.x + w.width)
+            : 0;
+        const score = dy + dxPenalty * 0.5;
+        if (score < bestScore) {
+          bestScore = score;
+          bestWidget = w;
+        }
+      }
+
+      if (bestWidget) {
+        const list = itemsByWidget.get(bestWidget.name) || [];
+        list.push(it);
+        itemsByWidget.set(bestWidget.name, list);
+      }
+    }
+
+    for (const [widgetName, assigned] of itemsByWidget.entries()) {
+      assigned.sort((a, b) => {
+        if (Math.abs(a.y - b.y) > 5) return b.y - a.y;
+        return a.x - b.x;
+      });
+      const joined = assigned
+        .map((it) => it.str.trim())
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (
+        joined &&
+        !isGlobalStaticLabel(joined, staticLabels) &&
+        !ocrExtractedMap.has(widgetName)
+      ) {
+        ocrExtractedMap.set(widgetName, {
+          name: widgetName,
+          page: pageIdx + 1,
+          kind: "text",
+          value: joined,
+          confidence: "ocr",
+        });
+      }
+    }
+
+    for (const w of checkboxWidgets) {
+      const markInside = mappedCheckMarks.find((it) => {
+        const cx = it.x + it.width / 2;
+        const cy = it.y + it.height * 0.4;
+        return (
+          cx >= w.x - 5 &&
+          cx <= w.x + w.width + 5 &&
+          cy >= w.y - 5 &&
+          cy <= w.y + w.height + 5
+        );
+      });
       if (markInside && !ocrExtractedMap.has(w.name)) {
         ocrExtractedMap.set(w.name, {
           name: w.name,

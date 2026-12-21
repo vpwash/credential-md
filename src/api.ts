@@ -8,6 +8,7 @@ import type {
   GithubReleaseInfo,
   LogPsvInput,
   NppesResult,
+  OcrPageResult,
   Provider,
   ProviderDetail,
   ProviderWithCredentials,
@@ -19,6 +20,7 @@ import type {
   SigningCycle,
   TemplateRecord,
   UpdatedCredPayload,
+  WiaScannerDevice,
 } from "./types";
 
 export const api = {
@@ -202,6 +204,54 @@ export const api = {
   checkGithubRelease: () => invoke<GithubReleaseInfo>("check_github_release"),
   installPortableUpdate: (downloadUrl: string) =>
     invoke<void>("install_portable_update", { downloadUrl }),
+
+  listWiaScanners: () => invoke<WiaScannerDevice[]>("list_wia_scanners"),
+  scanWiaPages: async (
+    deviceId?: string | null,
+    useFeeder = false,
+    dpi = 200
+  ): Promise<Uint8Array[]> => {
+    const pages = await invoke<number[][]>("scan_wia_pages", {
+      deviceId: deviceId ?? null,
+      useFeeder,
+      dpi,
+    });
+    return pages.map((p) => new Uint8Array(p));
+  },
+  convertImageFileToPngs: async (
+    sourceFilePath: string
+  ): Promise<Uint8Array[]> => {
+    const pages = await invoke<number[][]>("convert_image_file_to_pngs", {
+      sourceFilePath,
+    });
+    return pages.map((p) => new Uint8Array(p));
+  },
+  convertImageBytesToPng: async (bytes: Uint8Array): Promise<Uint8Array> => {
+    const out = await invoke<number[]>("convert_image_bytes_to_png", {
+      bytes: Array.from(bytes),
+    });
+    return new Uint8Array(out);
+  },
+  ocrImageBytes: (bytes: Uint8Array) =>
+    invoke<OcrPageResult>("ocr_image_bytes", { bytes: Array.from(bytes) }),
+  addArchivedDocumentBytes: (input: {
+    provider_id: number;
+    category: string;
+    label: string;
+    date_added: string;
+    expiration_date?: string | null;
+    notes?: string;
+    bytes: Uint8Array;
+  }) =>
+    invoke<Credential>("add_archived_document_bytes", {
+      providerId: input.provider_id,
+      category: input.category,
+      label: input.label,
+      dateAdded: input.date_added,
+      expirationDate: input.expiration_date ?? null,
+      notes: input.notes ?? null,
+      bytes: Array.from(input.bytes),
+    }),
 
   // Native dialogs
   pickFile: async (

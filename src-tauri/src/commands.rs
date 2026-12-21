@@ -2393,3 +2393,133 @@ pub async fn install_portable_update(
     app.exit(0);
     Ok(())
 }
+
+#[tauri::command]
+pub async fn list_wia_scanners() -> Result<Vec<crate::scanner::WiaScannerDevice>, String> {
+    tauri::async_runtime::spawn_blocking(crate::scanner::list_wia_scanners)
+        .await
+        .map_err(|e| format!("Scanner task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn scan_wia_pages(
+    device_id: Option<String>,
+    use_feeder: bool,
+    dpi: Option<u32>,
+) -> Result<Vec<Vec<u8>>, String> {
+    let dpi_val = dpi.unwrap_or(200);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::scanner::scan_wia_pages(device_id, use_feeder, dpi_val)
+    })
+    .await
+    .map_err(|e| format!("Scan task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn convert_image_file_to_pngs(source_file_path: String) -> Result<Vec<Vec<u8>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::scanner::convert_image_file_to_pngs(Path::new(&source_file_path))
+    })
+    .await
+    .map_err(|e| format!("Image conversion task failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn convert_image_bytes_to_png(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    crate::scanner::ensure_png_bytes(&bytes)
+}
+
+#[tauri::command]
+pub async fn ocr_image_bytes(bytes: Vec<u8>) -> Result<crate::scanner::OcrPageResult, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scanner::ocr_image_bytes_windows(&bytes))
+        .await
+        .map_err(|e| format!("OCR task failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn add_archived_document_bytes(
+    state: State<'_, AppState>,
+    provider_id: i64,
+    category: String,
+    label: String,
+    date_added: String,
+    expiration_date: Option<String>,
+    notes: Option<String>,
+    bytes: Vec<u8>,
+) -> Result<Credential, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let folder_name: String = conn
+        .query_row(
+            "SELECT folder_name FROM providers WHERE id = ?1",
+            params![provider_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("Provider not found: {}", e))?;
+
+    let date_clean = date_added.trim().to_string();
+    let archive_year = if date_clean.len() >= 4
+        && date_clean.chars().take(4).all(|c| c.is_ascii_digit())
+    {
+        date_clean[..4].to_string()
+    } else {
+        Local::now().format("%Y").to_string()
+    };
+
+    let archive_dir = state
+        .root_dir
+        .join("Providers")
+        .join(&folder_name)
+        .join("Archive")
+        .join(&archive_year);
+    fs::create_dir_all(&archive_dir)
+        .map_err(|e| format!("Failed creating Archive/{} dir: {}", archive_year, e))?;
+
+    let clean_cat = sanitize_name(&category);
+    let record_date = if date_clean.is_empty() {
+        today_ymd()
+    } else {
+        date_clean
+    };
+    let clean_date = sanitize_name(&record_date);
+    let mut filename = format!("{}_{}.pdf", clean_cat, clean_date);
+    let mut dest = archive_dir.join(&filename);
+    if dest.exists() {
+        let stamp = Local::now().format("%H%M%S");
+        filename = format!("{}_{}_{}.pdf", clean_cat, clean_date, stamp);
+        dest = archive_dir.join(&filename);
+    }
+
+    fs::write(&dest, &bytes).map_err(|e| format!("Failed writing archived PDF: {}", e))?;
+
+    let rel_path = to_rel_string(&state.root_dir, &dest);
+
+    conn.execute(
+        "INSERT INTO credentials (
+            provider_id, category, label, license_number, issuing_body,
+            coverage_limits, issue_date, expiration_date, is_required_for_packet,
+            file_path, status, notes, updated_at
+         ) VALUES (?1, ?2, ?3, '', '', '', ?4, ?5, 0, ?6, 'Archived', ?7, ?8)",
+        params![
+            provider_id,
+            category,
+            label.trim(),
+            record_date,
+            expiration_date.filter(|s| !s.trim().is_empty()),
+            rel_path,
+            notes.unwrap_or_default(),
+            record_date
+        ],
+    )
+    .map_err(|e| format!("Failed saving archived document record: {}", e))?;
+
+    let new_id = conn.last_insert_rowid();
+    conn.query_row(
+        "SELECT id, provider_id, category, label, license_number, issuing_body,
+                coverage_limits, issue_date, expiration_date, is_required_for_packet,
+                file_path, status, notes, updated_at
+         FROM credentials WHERE id = ?1",
+        params![new_id],
+        map_credential,
+    )
+    .map_err(|e| e.to_string())
+}

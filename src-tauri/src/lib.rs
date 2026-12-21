@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod models;
+pub mod scanner;
 
 use commands::AppState;
 use std::sync::Mutex;
@@ -105,6 +106,12 @@ pub fn run() {
             commands::delete_archived_file,
             commands::check_github_release,
             commands::install_portable_update,
+            commands::list_wia_scanners,
+            commands::scan_wia_pages,
+            commands::convert_image_file_to_pngs,
+            commands::convert_image_bytes_to_png,
+            commands::ocr_image_bytes,
+            commands::add_archived_document_bytes,
         ])
         .run(tauri::generate_context!())
         .expect("Error while running CredTrack application");

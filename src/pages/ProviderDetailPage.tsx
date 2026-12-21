@@ -22,6 +22,7 @@ import {
   FileCheck2,
   Archive,
   Layers,
+  ScanLine,
 } from "lucide-react";
 import { api } from "../api";
 import type {
@@ -48,6 +49,7 @@ import { buildSurveyorAuditBinderPdf } from "../utils/auditBinder";
 import {
   buildMasterTscaFromTransfer,
   extractTscaDataFromPdf,
+  extractTscaDataFromScannedPages,
   getTscaTemplateFields,
   inspectTscaPdf,
   populateMasterTscaFromFields,
@@ -57,12 +59,17 @@ import {
   type TscaPdfInfo,
   type TscaTemplateField,
 } from "../utils/tscaPdf";
+import {
+  buildPdfFromPngPages,
+  isConvertibleImageFilename,
+} from "../utils/imageToPdf";
 import { StatusBadge } from "../components/StatusBadge";
 import { GeneratePacketModal } from "../components/GeneratePacketModal";
 import { ReturnFromBoldSignModal } from "../components/ReturnFromBoldSignModal";
 import { LogPsvModal } from "../components/LogPsvModal";
 import { TscaTransferReviewModal } from "../components/TscaTransferReviewModal";
 import { TscaFormFieldsEditor } from "../components/TscaFormFieldsEditor";
+import { ScanDocumentModal } from "../components/ScanDocumentModal";
 
 interface ProviderDetailPageProps {
   providerId: number;
@@ -143,6 +150,16 @@ export function ProviderDetailPage({
   const [showDeleteProviderModal, setShowDeleteProviderModal] = useState(false);
   const [deleteProviderFiles, setDeleteProviderFiles] = useState(true);
   const [deletingProvider, setDeletingProvider] = useState(false);
+
+  // Direct WIA Scanner modal state
+  const [scanTarget, setScanTarget] = useState<
+    | { kind: "credential"; cred: Credential }
+    | { kind: "tsca_initial" }
+    | { kind: "tsca_pages_8_12" }
+    | { kind: "archive" }
+    | null
+  >(null);
+  const [scanProgressLabel, setScanProgressLabel] = useState<string | null>(null);
 
   // TSCA & Profile form state
   const [profileForm, setProfileForm] = useState<{
@@ -280,12 +297,29 @@ export function ProviderDetailPage({
 
   const handleAttachClick = async (cred: Credential) => {
     const picked = await api.pickFile(`Attach file for ${cred.label}`, [
-      { name: "Documents", extensions: ["pdf", "png", "jpg", "jpeg", "docx"] },
+      {
+        name: "Documents & Scanned Images",
+        extensions: ["pdf", "bmp", "png", "jpg", "jpeg", "tif", "tiff", "docx"],
+      },
     ]);
     if (!picked) return;
     try {
-      await api.attachCredentialFile(providerId, cred.id, picked);
-      onNotify(`Attached file to ${cred.label} (previous version archived if present)`);
+      if (isConvertibleImageFilename(picked)) {
+        const pngs = await api.convertImageFileToPngs(picked);
+        const pdfBytes = await buildPdfFromPngPages(pngs);
+        await api.attachCredentialBytes(
+          providerId,
+          cred.id,
+          `${cred.category}.pdf`,
+          pdfBytes
+        );
+        onNotify(
+          `Converted scanned image (${pngs.length} pg) to PDF and attached to ${cred.label}`
+        );
+      } else {
+        await api.attachCredentialFile(providerId, cred.id, picked);
+        onNotify(`Attached file to ${cred.label} (previous version archived if present)`);
+      }
       await loadDetail();
       onDataChanged();
     } catch (err) {
@@ -300,12 +334,129 @@ export function ProviderDetailPage({
     if (!file) return;
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
-      await api.attachCredentialBytes(providerId, cred.id, file.name, buf);
-      onNotify(`Filed "${file.name}" into Active/ for ${cred.label}`);
+      if (isConvertibleImageFilename(file.name)) {
+        const png = await api.convertImageBytesToPng(buf);
+        const pdfBytes = await buildPdfFromPngPages([png]);
+        await api.attachCredentialBytes(
+          providerId,
+          cred.id,
+          file.name.replace(/\.[^.]+$/, ".pdf"),
+          pdfBytes
+        );
+        onNotify(`Converted "${file.name}" to PDF and filed into Active/ for ${cred.label}`);
+      } else {
+        await api.attachCredentialBytes(providerId, cred.id, file.name, buf);
+        onNotify(`Filed "${file.name}" into Active/ for ${cred.label}`);
+      }
       await loadDetail();
       onDataChanged();
     } catch (err) {
       onNotify(`Drop upload failed: ${String(err)}`);
+    }
+  };
+
+  const handleScanComplete = async (pngPages: Uint8Array[]) => {
+    if (!scanTarget || pngPages.length === 0) return;
+    setScanProgressLabel(null);
+
+    if (scanTarget.kind === "credential") {
+      setScanProgressLabel("Converting scanned pages to PDF...");
+      const pdfBytes = await buildPdfFromPngPages(pngPages);
+      await api.attachCredentialBytes(
+        providerId,
+        scanTarget.cred.id,
+        `${scanTarget.cred.category}_Scanned.pdf`,
+        pdfBytes
+      );
+      setScanTarget(null);
+      setScanProgressLabel(null);
+      onNotify(
+        `Scanned ${pngPages.length} page(s) to PDF and filed for ${scanTarget.cred.label}`
+      );
+      await loadDetail();
+      onDataChanged();
+      return;
+    }
+
+    if (scanTarget.kind === "tsca_pages_8_12") {
+      if (!detail?.provider.tsca_master_path) {
+        throw new Error("A Master TSCA PDF is required before scanning pages 8–12.");
+      }
+      setScanProgressLabel("Converting pages 8–12 to PDF (no OCR)...");
+      const newPagesPdf = await buildPdfFromPngPages(pngPages);
+      const existingBytes = await api.readFileBytes(
+        detail.provider.tsca_master_path
+      );
+      const merged = await spliceTscaMasterPages8to12(
+        existingBytes,
+        newPagesPdf
+      );
+      await api.importTscaMasterBytes(providerId, merged.bytes, {
+        archiveExisting: true,
+        archiveLabel: `Archived Master TSCA Application (Reappointment ${todayYmd()})`,
+      });
+      setScanTarget(null);
+      setScanProgressLabel(null);
+      onNotify(
+        `Archived previous Master TSCA and replaced pages 8–12 with ${merged.insertedCount} scanned page(s)`
+      );
+      await loadDetail();
+      onDataChanged();
+      return;
+    }
+
+    if (scanTarget.kind === "tsca_initial") {
+      setScanProgressLabel("Building PDF from scanned pages...");
+      const [blankTemplateBytes, scannedPdfBytes] = await Promise.all([
+        getBlankTemplateBytes(),
+        buildPdfFromPngPages(pngPages),
+      ]);
+      const extraction = await extractTscaDataFromScannedPages(
+        pngPages,
+        blankTemplateBytes,
+        (pagePng) => api.ocrImageBytes(pagePng),
+        (done, total) =>
+          setScanProgressLabel(
+            `Running local Windows OCR on TSCA page ${done} of ${total} (skipping pages 8–12)...`
+          )
+      );
+      setScanTarget(null);
+      setScanProgressLabel(null);
+      setPendingTscaTransfer({
+        filename: `Scanned_TSCA_${todayYmd()}.pdf`,
+        uploadedBytes: scannedPdfBytes,
+        blankTemplateBytes,
+        extraction,
+      });
+      return;
+    }
+
+    if (scanTarget.kind === "archive") {
+      setScanProgressLabel("Converting scanned pages to PDF...");
+      const pdfBytes = await buildPdfFromPngPages(pngPages);
+      await api.addArchivedDocumentBytes({
+        provider_id: providerId,
+        category: archivedForm.category,
+        label: archivedForm.label.trim() || `Scanned ${archivedForm.category}`,
+        date_added: archivedForm.date_added || todayYmd(),
+        expiration_date: archivedForm.expiration_date || null,
+        notes: archivedForm.notes,
+        bytes: pdfBytes,
+      });
+      setScanTarget(null);
+      setScanProgressLabel(null);
+      setShowAddArchivedModal(false);
+      setArchivedForm({
+        category: "TSCA_APPLICATION",
+        label: "",
+        date_added: todayYmd(),
+        expiration_date: "",
+        notes: "",
+        source_file_path: "",
+      });
+      onNotify(`Scanned ${pngPages.length} page(s) to PDF and added to Archive`);
+      await loadDetail();
+      onDataChanged();
     }
   };
 
@@ -1139,6 +1290,28 @@ export function ProviderDetailPage({
               <Pencil className="w-3.5 h-3.5" />
               Edit TSCA Fields
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                setScanTarget(
+                  provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate
+                    ? { kind: "tsca_pages_8_12" }
+                    : { kind: "tsca_initial" }
+                )
+              }
+              disabled={tscaUploading}
+              title={
+                provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate
+                  ? "Scan reappointment pages 8–12 directly from your scanner (no OCR)"
+                  : "Scan initial TSCA directly from your scanner (local OCR runs only on pages 1–7 & 13–20)"
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 cursor-pointer"
+            >
+              <ScanLine className="w-3.5 h-3.5" />
+              {provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate
+                ? "Scan Pages 8–12"
+                : "Scan Initial TSCA"}
+            </button>
             {provider.tsca_master_path && !tscaPdfInfo?.isBlankTemplate && (
               <button
                 type="button"
@@ -1273,9 +1446,16 @@ export function ProviderDetailPage({
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1">
                           <button
+                            onClick={() => setScanTarget({ kind: "credential", cred })}
+                            className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
+                            title="Scan Document Directly to PDF (WIA Scanner)"
+                          >
+                            <ScanLine className="w-3.5 h-3.5" />
+                          </button>
+                          <button
                             onClick={() => handleAttachClick(cred)}
                             className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
-                            title="Attach / Replace File (Auto-archives old file)"
+                            title="Attach / Replace File (Auto-converts BMP/JPG/PNG/TIF to PDF; archives old file)"
                           >
                             <Upload className="w-3.5 h-3.5" />
                           </button>
@@ -2325,25 +2505,75 @@ export function ProviderDetailPage({
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end gap-2">
+              <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddArchivedModal(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg cursor-pointer"
+                  onClick={() => {
+                    if (!archivedForm.label.trim()) {
+                      onNotify("Enter a document label before scanning to Archive.");
+                      return;
+                    }
+                    setScanTarget({ kind: "archive" });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer"
                 >
-                  Cancel
+                  <ScanLine className="w-3.5 h-3.5" />
+                  Scan to Archive (PDF)
                 </button>
-                <button
-                  type="submit"
-                  disabled={savingArchived || !archivedForm.source_file_path}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
-                >
-                  {savingArchived ? "Archiving..." : "Add to Archive"}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddArchivedModal(false)}
+                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingArchived || !archivedForm.source_file_path}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingArchived ? "Archiving..." : "Add to Archive"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
+      )}
+
+      {scanTarget && (
+        <ScanDocumentModal
+          title={
+            scanTarget.kind === "credential"
+              ? `Scan Document — ${scanTarget.cred.label}`
+              : scanTarget.kind === "tsca_initial"
+              ? "Scan Initial TSCA Application (Form LHL234)"
+              : scanTarget.kind === "tsca_pages_8_12"
+              ? "Scan Reappointment TSCA Pages 8–12"
+              : `Scan Archived Document — ${archivedForm.label}`
+          }
+          subtitle={
+            scanTarget.kind === "tsca_initial"
+              ? "Local Windows OCR will run ONLY on pages 1–7 & 13–20 to fill editable TSCA fields. Pages 8–12 skip OCR and are placed directly into the Master TSCA."
+              : scanTarget.kind === "tsca_pages_8_12"
+              ? "Pages are converted straight to PDF (no OCR) and spliced as pages 8–12 after archiving the entire previous Master TSCA."
+              : "Scanned pages (or BMP/JPG/PNG/TIF files) are combined directly into a PDF with no OCR delay."
+          }
+          confirmLabel={
+            scanTarget.kind === "tsca_initial"
+              ? "Extract & Review TSCA"
+              : scanTarget.kind === "tsca_pages_8_12"
+              ? "Archive Old & Replace Pages 8–12"
+              : "Save as PDF"
+          }
+          processingLabel={scanProgressLabel}
+          onClose={() => {
+            setScanTarget(null);
+            setScanProgressLabel(null);
+          }}
+          onConfirmPages={handleScanComplete}
+        />
       )}
 
       {showDeleteProviderModal && (

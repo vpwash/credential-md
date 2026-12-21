@@ -476,9 +476,10 @@ dependencies = [
 
 [[package]]
 name = "credtrack"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "chrono",
+ "image",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
@@ -1707,6 +1708,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
